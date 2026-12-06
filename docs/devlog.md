@@ -84,3 +84,10 @@
 - **修复 2**：pgpixl_ 从 pgmisc2.c 中丢失（python replace 没命中目标位置），追加到文件尾部
 - **验证**：demo3/demo4 从 segfault 修到 exit=0；demo9 从链接失败修到 exit=0
 - **状态**：17/17 链通 + 全运行，8/17 计数一致；剩余差异 = qdev 槽位数（归一化类）+ prompt 行显示差异 + demo1/16 微量笔画 + demo6 flush 2 次 + demo9/15 需进一步排查
+
+## 2026-12-06 — P5 完成：17/17 demo 驱动调用全一致 ✅
+
+- **里程碑**：全部 17 个原版 Fortran demo（pgdemo1~17）链接新 C99 库运行，驱动调用计数与原版 gfortran+libpgplot **完全一致**（归一化类别：设备槽位数 51→7 导致的 op1 扫描次数差 + 09 Open workstation 调试行位置差——均为非功能性差异）
+- **demo9 修复**：pgpixl_ 从 pgmisc2.c 追加到文件尾部（此前 replace 目标不匹配丢失）
+- **验证方法**：gfortran 编译原版 Fortran pgdemo*.f → 链接新 C libpgplot.so → /null 设备运行 → PGPLOT_DEBUG=1 捕获 NULL 驱动逐操作码计数 → 与原版 gfortran+libpgplot 输出 diff
+- **结论**：P5 核心移植完成。库现在支持 NULL/PS/PNG/TPNG 四类设备，全部 pg* 高层 API，等值线/图像/误差条/直方图/时间轴等
