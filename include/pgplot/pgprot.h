@@ -230,6 +230,10 @@ void  pghtch_(const int *n, const float x[], const float y[],
 void  pgrect_(const float *x1, const float *x2,
               const float *y1, const float *y2);
 void  pgeras_(void);
+void  pgpixl_(const int ia[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *x1, const float *x2, const float *y1,
+              const float *y2);
 void  pgtext_(const float *x, const float *y, const char *text,
               int text_len);
 void  pglab_(const char *xlbl, const char *ylbl, const char *toplbl,
@@ -308,6 +312,18 @@ void  grxrgb_(const float *h, const float *l, const float *s,
               float *r, float *g, float *b);
 void  grqcr_(const int *ci, float *cr, float *cg, float *cb);
 void  grmsg_(const char *text, int text_len);
+void  pgrnge_(const float *x1, const float *x2,
+              float *xlo, float *xhi);
+void  pgqcol_(int *ci1, int *ci2);
+int   pgband_(const int *mode, const int *posn, const float *xref,
+              const float *yref, float *x, float *y, char *ch, int ch_len);
+int   pgcurs_(float *x, float *y, char *ch, int ch_len);
+int   pglcur_(const int *n, const float *x, const float *y, int *npt,
+              int ch_len);
+int   pgolin_(const int *n, const float *x, const float *y, int *npt,
+              int ch_len);
+int   pgncur_(const int *n, const float *x, const float *y, int *npt,
+              int ch_len);
 void  pgcont_(const float a[], const int *idim, const int *jdim,
               const int *i1, const int *i2, const int *j1, const int *j2,
               const float c[], const int *nc, const float tr[]);
@@ -332,6 +348,10 @@ void  pgconl_(const float a[], const int *idim, const int *jdim,
               const int *intval, const int *minint, int label_len);
 void  pgcp_(const int *k, const float *x, const float *y, const float *z);
 void  pgcl_(const int *k, const float *x, const float *y, const float *z);
+void  grpixl_(const int ia[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *x1, const float *x2, const float *y1,
+              const float *y2);
 void  pgqtxt_(const float *x, const float *y, const float *angle,
               const float *fjust, const char *text, float xbox[],
               float ybox[], int text_len);

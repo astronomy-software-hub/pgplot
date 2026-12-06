@@ -71,3 +71,9 @@
 - **产出**：pndriv.c（PNG 驱动完整移植：/PNG + /TPNG 双变体，850×680 默认，多设备+多页命名 _N 后缀，libpng 调色板 PNG 8-bit 输出）；注册表扩至 7 槽（NULL+PS×4+PNG×2）
 - **修复**：原版 C 源码中 get_default_dimensions 的字符串字面量 bug（`width_string="DEFAULT_WIDTH"` 应为数值默认值）；libpng 链接移至最终 shared/static 目标
 - **验证**：全测试 3/3、pgmatch 双对照全绿；demo1 分段 14/15 一致（仅 pgex13 窄区间时间轴浮点差 4.4%）
+
+## 2026-12-06 — P5 批次 G：全 demo 链通 + 光标存根
+
+- **产出**：pgrnge/pgqcol/pgcurs/pgband/pglcur/pgolin/pgncur（交互例程返回空结果存根——完整支持在 P6 窗口驱动）；pgpixl_（pg 层包装，此前漏加）
+- **验证**：**17/17 demo 全链通**（gfortran 编译原版 Fortran demo 链接新 C 库）；**8/17 驱动调用计数完全一致**（demo2/5/7/8/11/12/13/17）
+- **剩余 9 个 DIFF 的 demo**：1/3/4/6/9/10/14/15/16 — 涉及等值线/图像/时间轴/标尺的精细差异，需下一批逐个排查
