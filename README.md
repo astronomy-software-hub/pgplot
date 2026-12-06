@@ -121,6 +121,37 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 
 Environment variables match the original (`PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, ...); the PDF driver adds `PGPLOT_PDF_WIDTH/HEIGHT`. `PGOPEN('?')` prompts for a device.
 
+## Fonts and native text
+
+Text is drawn by default with PGPLOT's built-in Hershey stroke fonts, so
+output stays identical to the original library. Four styles are
+available through `pgscf` (C: `cpgscf`): `1` normal (default), `2`
+roman, `3` italic, `4` script. They can also be switched inside a
+string with `\fn`, `\fr`, `\fi`, `\fs`. `examples/c/fonts.c` draws a
+sample of all four.
+
+For outline-quality text in PDF and PostScript output, set:
+
+```sh
+export PGPLOT_NATIVE_TEXT=1
+```
+
+The `/PDF` and `/PS` (all variants) drivers then draw each printable
+ASCII character with a standard font, and text length, justification
+and text-background boxes use the same metrics:
+
+| `pgscf` | native font |
+|---|---|
+| 1 normal | Helvetica |
+| 2 roman | Times-Roman |
+| 3 italic | Times-Italic |
+| 4 script | Times-BoldItalic (the standard 14 fonts have no script face) |
+
+Devices without native-text support (PNG, GIF, PPM, SDL, X11, CGM,
+LaTeX, ...) keep using Hershey strokes, and characters a driver cannot
+render (Greek letters, markers, ...) fall back to strokes individually.
+Set `PGPLOT_NATIVE_TEXT=0` (or `NO`) to disable the feature explicitly.
+
 ## Repository layout
 
 ```

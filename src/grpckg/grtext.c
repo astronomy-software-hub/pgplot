@@ -8,17 +8,45 @@
 #include <stdio.h>
 #include <string.h>
 
+/* True when native (outline) text is enabled for the current device:
+ * PGPLOT_NATIVE_TEXT is set, the driver advertises 'T' in capability
+ * position 12, and the device has square pixels. */
+int gr_native_text(void)
+{
+    char envbuf[16];
+    int lv;
+
+    if (GRCIDE < 1)
+        return 0;
+    grgenv_("NATIVE_TEXT", envbuf, &lv, 11, (int)sizeof(envbuf));
+    if (lv <= 0)
+        return 0;
+    if (lv == 1 && envbuf[0] == '0')
+        return 0;
+    if (lv >= 2 && (envbuf[0] == 'N' || envbuf[0] == 'n') &&
+        (envbuf[1] == 'O' || envbuf[1] == 'o'))
+        return 0;
+    if (GRGCAP(GRCIDE)[11] != 'T')
+        return 0;
+    if (GRPXPI(GRCIDE) / GRPYPI(GRCIDE) != 1.0f)
+        return 0;
+    return 1;
+}
+
 void grtext_(const int *center, const float *orient, const int *absxy,
              const float *x0, const float *y0, const char *string,
              int string_len)
 {
     int xygrid[300];
     int list[256];
+    int codes[256], fonts[256];
     float angle, factor, fntbas, fntfac, cosa, sina, dx, dy, xorg, yorg;
     float xcur, ycur, ratio, rlx, rly;
     float xmin, xmax, ymin, ymax;
-    float rbuf[6];
+    float rbuf[7];
+    float last_stepx = 0.0f, last_stepy = 0.0f;
     int i, ifntlv, nlist, lx, ly, k, lxlast, lylast;
+    int last_native = 0, native_text;
     int slen, lstyle, vtext;
     char devtyp[14];
     int devint;
@@ -77,6 +105,11 @@ void grtext_(const int *center, const float *orient, const int *absxy,
     ratio = GRPXPI(GRCIDE) / GRPYPI(GRCIDE);
     cosa = factor * cosf(angle);
     sina = factor * sinf(angle);
+
+    /* Optional native (outline) text; falls back to Hershey strokes
+     * when the driver does not support it or the env var is off. */
+    native_text = gr_native_text();
+
     grtxy0_(absxy, x0, y0, &xorg, &yorg);
     fntbas = 0.0f;
     fntfac = 1.0f;
@@ -86,7 +119,7 @@ void grtext_(const int *center, const float *orient, const int *absxy,
 
     {
         int n = string_len < 256 ? string_len : 256;
-        grsyds_(list, &nlist, string, &GRCFNT(GRCIDE), n);
+        grsydc_(list, &nlist, string, &GRCFNT(GRCIDE), codes, fonts, n);
     }
 
     for (i = 1; i <= nlist; i++) {
@@ -100,49 +133,87 @@ void grtext_(const int *center, const float *orient, const int *absxy,
                 fntfac = powf(0.75f, (float)(ifntlv < 0 ? -ifntlv : ifntlv));
                 fntbas -= 16.0f * fntfac;
             } else if (list[i - 1] == -3) {
-                xorg -= dx * fntfac;
-                yorg -= dy * fntfac;
+                if (last_native) {
+                    xorg -= last_stepx;
+                    yorg -= last_stepy;
+                } else {
+                    xorg -= dx * fntfac;
+                    yorg -= dy * fntfac;
+                }
             }
             continue;
         }
-        grsyxd_(&list[i - 1], xygrid, &(int){0});
-        {
-            int visble = 0;
-            lx = xygrid[4] - xygrid[3];
-            dx = cosa * lx * ratio;
-            dy = sina * lx;
-            k = 4;
-            lxlast = -64;
-            lylast = -64;
-            for (;;) {
-                k += 2;
-                lx = xygrid[k - 1];
-                ly = xygrid[k];
-                if (ly == -64)
-                    break;
-                if (lx == -64) {
-                    visble = 0;
-                } else {
-                    rlx = (float)(lx - xygrid[3]) * fntfac;
-                    rly = (float)(ly - xygrid[1]) * fntfac + fntbas;
-                    if (lx != lxlast || ly != lylast) {
-                        xcur = xorg + (cosa * rlx - sina * rly) * ratio;
-                        ycur = yorg + (sina * rlx + cosa * rly);
-                        if (visble) {
-                            grlin0_(&xcur, &ycur);
-                        } else {
-                            GRXPRE(GRCIDE) = xcur;
-                            GRYPRE(GRCIDE) = ycur;
+
+        last_native = 0;
+        if (native_text && list[i - 1] > 0 &&
+            codes[i - 1] >= 32 && codes[i - 1] <= 126 &&
+            fonts[i - 1] >= 1 && fonts[i - 1] <= 4) {
+            int nbuf2 = 0, lchr2 = 0;
+            char dummy[4];
+            /* The native glyph origin must include the super/subscript
+             * baseline shift, which the stroke path applies through
+             * fntbas. */
+            rbuf[0] = xorg - sina * fntbas * ratio;
+            rbuf[1] = yorg + cosa * fntbas;
+            rbuf[2] = *orient;
+            rbuf[3] = 21.0f * factor * fntfac;
+            rbuf[4] = (float)fonts[i - 1];
+            rbuf[5] = (float)codes[i - 1];
+            rbuf[6] = 0.0f;
+            grexec_(&GRGTYP, (const int[]){31}, rbuf, &nbuf2,
+                    dummy, &lchr2, (int)sizeof(dummy));
+            if (nbuf2 > 0 && rbuf[0] > 0.0f) {
+                last_native = 1;
+                last_stepx = rbuf[0] * cosf(angle);
+                last_stepy = rbuf[0] * sinf(angle);
+            }
+        }
+
+        if (!last_native) {
+            grsyxd_(&list[i - 1], xygrid, &(int){0});
+            {
+                int visble = 0;
+                lx = xygrid[4] - xygrid[3];
+                dx = cosa * lx * ratio;
+                dy = sina * lx;
+                k = 4;
+                lxlast = -64;
+                lylast = -64;
+                for (;;) {
+                    k += 2;
+                    lx = xygrid[k - 1];
+                    ly = xygrid[k];
+                    if (ly == -64)
+                        break;
+                    if (lx == -64) {
+                        visble = 0;
+                    } else {
+                        rlx = (float)(lx - xygrid[3]) * fntfac;
+                        rly = (float)(ly - xygrid[1]) * fntfac + fntbas;
+                        if (lx != lxlast || ly != lylast) {
+                            xcur = xorg + (cosa * rlx - sina * rly) * ratio;
+                            ycur = yorg + (sina * rlx + cosa * rly);
+                            if (visble) {
+                                grlin0_(&xcur, &ycur);
+                            } else {
+                                GRXPRE(GRCIDE) = xcur;
+                                GRYPRE(GRCIDE) = ycur;
+                            }
                         }
+                        visble = 1;
+                        lxlast = lx;
+                        lylast = ly;
                     }
-                    visble = 1;
-                    lxlast = lx;
-                    lylast = ly;
                 }
             }
         }
-        xorg += dx * fntfac;
-        yorg += dy * fntfac;
+        if (last_native) {
+            xorg += last_stepx;
+            yorg += last_stepy;
+        } else {
+            xorg += dx * fntfac;
+            yorg += dy * fntfac;
+        }
     }
 
     GRXPRE(GRCIDE) = xorg;

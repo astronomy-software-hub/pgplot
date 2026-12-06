@@ -109,10 +109,10 @@ int gropen_(const int *type, const int *dummy, const char *file,
     GRYMIN(*ident) = rbuf[2];
     GRYMAX(*ident) = rbuf[3];
     /* --- Inquire device capabilities. */
-    strcpy(GRGCAP(*ident), "NNNNNNNNNNN");
+    strcpy(GRGCAP(*ident), "NNNNNNNNNNNN");
     grexec_(&GRGTYP, (const int[]){4}, rbuf, &nbuf, chr, &lchr, chr_cap);
-    if (lchr > 11)
-        lchr = 11;
+    if (lchr > 12)
+        lchr = 12;
     if (lchr > 0)
         memcpy(GRGCAP(*ident), chr, (size_t)lchr);
     /* --- Current pen position. */

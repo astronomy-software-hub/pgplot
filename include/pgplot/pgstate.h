@@ -70,7 +70,7 @@ typedef struct pg_gr_state {
     float grpxpi[GRIMAX];        /* pixels per inch in x */
     float grpypi[GRIMAX];        /* pixels per inch in y */
     char grfile[GRIMAX][GRFNMX + 1];  /* file name (blank-padded, NUL-terminated) */
-    char grgcap[GRIMAX][11 + 1];      /* device capabilities string */
+    char grgcap[GRIMAX][12 + 1];      /* device capabilities string */
 } pg_gr_state;
 
 typedef struct pg_pg_state {

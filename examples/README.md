@@ -15,6 +15,7 @@ default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.
 | `example_contour` | `cpgcont` — contour lines of two 2-D Gaussians |
 | `example_image` | `cpgimag` + `cpgctab` + `cpgwedg` — image with rainbow colour table and colour bar |
 | `example_histogram` | `cpghist` + `cpgerrb` — histogram with Poisson error bars |
+| `example_fonts` | `cpgscf` — the four built-in font styles and inline font escapes |
 | `example_window` | `cpgcurs` — interactive marker placement on `/sdl` |
 
 ## Fortran examples (`f/`, uses the Fortran ABI `pg*`)
@@ -33,7 +34,12 @@ cd build/examples        # after cmake --build build
 ./example_line_plot /pdf     # -> pgplot.pdf
 ./example_line_plot /null    # runs without output (smoke test)
 ./example_window /sdl        # interactive: click to place markers, X quits
+./example_fonts /pdf         # the four built-in font styles
+PGPLOT_NATIVE_TEXT=1 ./example_fonts /pdf   # Helvetica/Times outline text
 ```
+
+Native (outline) text is opt-in; see the "Fonts and native text" section
+of the top-level README.
 
 ## LaTeX output (`latex/`)
 

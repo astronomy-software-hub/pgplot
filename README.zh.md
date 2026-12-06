@@ -121,6 +121,33 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 
 环境变量与原版一致（`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等）；PDF 驱动新增 `PGPLOT_PDF_WIDTH/HEIGHT`；`PGOPEN('?')` 交互选择设备。
 
+## 字体与原生文字
+
+默认使用 PGPLOT 内置的 Hershey 笔画字体，输出与原版一致。`pgscf`
+（C 接口 `cpgscf`）提供四种字形：`1` normal（默认）、`2` roman、`3`
+italic、`4` script；字符串内也可用 `\fn`、`\fr`、`\fi`、`\fs` 临时切换。
+`examples/c/fonts.c` 可生成四种字体的示例。
+
+如需 PDF / PostScript 中使用真正的矢量轮廓字体，设置：
+
+```sh
+export PGPLOT_NATIVE_TEXT=1
+```
+
+`/PDF` 与 `/PS`（各变体）会把每个可打印 ASCII 字符交给标准字体绘制，
+文字长度、对齐与文字背景框都使用同一套度量：
+
+| `pgscf` | 原生字体 |
+|---|---|
+| 1 normal | Helvetica |
+| 2 roman | Times-Roman |
+| 3 italic | Times-Italic |
+| 4 script | Times-BoldItalic（标准 14 字体中没有手写体） |
+
+不支持原生文字的设备（PNG、GIF、PPM、SDL、X11、CGM、LaTeX 等）仍使用
+Hershey 笔画；驱动无法绘制的字符（希腊字母、标记符号等）逐字回退。
+`PGPLOT_NATIVE_TEXT=0`（或 `NO`）可显式关闭。
+
 ## 目录结构
 
 ```

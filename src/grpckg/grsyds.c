@@ -1,14 +1,33 @@
 /* grsyds.c -- decode text into symbol numbers (port of src/grsyds.f).
- * Escape sequences: \\ \\u \\d \\b \\A \\x \\. \\(nnn) \\mn \\fn \\gn */
+ * Escape sequences: \\ \\u \\d \\b \\A \\x \\. \\(nnn) \\mn \\fn \\gn
+ *
+ * GRSYDC is the same decoder but also reports, for every list entry,
+ * the source character code and the font in effect.  GRTEXT uses it
+ * for the optional native-text path; the symbol list is unchanged. */
 #include "pgprot.h"
 #include "pgstr.h"
 
 #include <string.h>
 
-void grsyds_(int symbol[], int *nsymbs, const char *text, const int *font,
-             int text_len)
+/* Append one entry, recording the source character and font (if the
+ * caller wants them).  A character code of -1 means "no native glyph;
+ * fall back to the Hershey strokes". */
+static void put_sym(int symbol[], int *n, int codes[], int fonts[],
+                    int ifont, int sym, int code)
 {
-    static const char fonts[] = "nrisNRIS";
+    symbol[*n] = sym;
+    if (codes != NULL) {
+        codes[*n] = code;
+        fonts[*n] = ifont;
+    }
+    (*n)++;
+}
+
+static void grsyds_core(int symbol[], int *nsymbs, const char *text,
+                        const int *font, int codes[], int fonts[],
+                        int text_len)
+{
+    static const char fonts_tab[] = "nrisNRIS";
     static const char greek[] =
         "ABGDEZYHIKLMNCOPRSTUFXQWabgdezyhiklmncoprstufxqw";
     int ch, ig, j, lentxt, ifont, mark;
@@ -33,35 +52,33 @@ void grsyds_(int symbol[], int *nsymbs, const char *text, const int *font,
                 if (nxt == '\\') {
                     j++;
                 } else if (nxt == 'u' || nxt == 'U') {
-                    symbol[(*nsymbs)++] = -1;
+                    put_sym(symbol, nsymbs, codes, fonts, ifont, -1, -1);
                     j++;
                     continue;
                 } else if (nxt == 'd' || nxt == 'D') {
-                    symbol[(*nsymbs)++] = -2;
+                    put_sym(symbol, nsymbs, codes, fonts, ifont, -2, -1);
                     j++;
                     continue;
                 } else if (nxt == 'b' || nxt == 'B') {
-                    symbol[(*nsymbs)++] = -3;
+                    put_sym(symbol, nsymbs, codes, fonts, ifont, -3, -1);
                     j++;
                     continue;
                 } else if (nxt == 'A') {
-                    symbol[(*nsymbs)++] = 2078;
+                    put_sym(symbol, nsymbs, codes, fonts, ifont, 2078, -1);
                     j++;
                     continue;
                 } else if (nxt == 'x') {
-                    symbol[(*nsymbs)++] = 2235;
-                    if (ifont == 1)
-                        symbol[*nsymbs - 1] = 727;
+                    put_sym(symbol, nsymbs, codes, fonts, ifont,
+                            ifont == 1 ? 727 : 2235, -1);
                     j++;
                     continue;
                 } else if (nxt == '.') {
-                    symbol[(*nsymbs)++] = 2236;
-                    if (ifont == 1)
-                        symbol[*nsymbs - 1] = 729;
+                    put_sym(symbol, nsymbs, codes, fonts, ifont,
+                            ifont == 1 ? 729 : 2236, -1);
                     j++;
                     continue;
                 } else if (nxt == '(') {
-                    symbol[(*nsymbs)++] = 0;
+                    put_sym(symbol, nsymbs, codes, fonts, ifont, 0, -1);
                     j += 2;
                     while (j <= lentxt && t[j - 1] >= '0' && t[j - 1] <= '9') {
                         symbol[*nsymbs - 1] = symbol[*nsymbs - 1] * 10 +
@@ -85,10 +102,14 @@ void grsyds_(int symbol[], int *nsymbs, const char *text, const int *font,
                     j--;
                     (*nsymbs)++;
                     grsymk_(&mark, &ifont, &symbol[*nsymbs - 1]);
+                    if (codes != NULL) {
+                        codes[*nsymbs - 1] = -1;
+                        fonts[*nsymbs - 1] = ifont;
+                    }
                     continue;
                 } else if (nxt == 'f' || nxt == 'F') {
-                    const char *f = strchr(fonts, t[j + 1]);
-                    ifont = f ? (int)(f - fonts) + 1 : 0;
+                    const char *f = strchr(fonts_tab, t[j + 1]);
+                    ifont = f ? (int)(f - fonts_tab) + 1 : 0;
                     if (ifont > 4)
                         ifont -= 4;
                     if (ifont == 0)
@@ -103,12 +124,31 @@ void grsyds_(int symbol[], int *nsymbs, const char *text, const int *font,
                         int code = 255 + ig;
                         grsymk_(&code, &ifont, &symbol[*nsymbs - 1]);
                     }
+                    if (codes != NULL) {
+                        codes[*nsymbs - 1] = -1;
+                        fonts[*nsymbs - 1] = ifont;
+                    }
                     j += 2;
                     continue;
                 }
             }
         }
-        (*nsymbs)++;
-        grsymk_(&ch, &ifont, &symbol[*nsymbs - 1]);
+        {
+            int sym;
+            grsymk_(&ch, &ifont, &sym);
+            put_sym(symbol, nsymbs, codes, fonts, ifont, sym, ch);
+        }
     }
+}
+
+void grsyds_(int symbol[], int *nsymbs, const char *text, const int *font,
+             int text_len)
+{
+    grsyds_core(symbol, nsymbs, text, font, NULL, NULL, text_len);
+}
+
+void grsydc_(int symbol[], int *nsymbs, const char *text, const int *font,
+             int codes[], int fonts[], int text_len)
+{
+    grsyds_core(symbol, nsymbs, text, font, codes, fonts, text_len);
 }

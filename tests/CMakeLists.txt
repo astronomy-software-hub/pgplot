@@ -20,3 +20,11 @@ target_link_libraries(test_pg PRIVATE ${PGPLOT_LINK_TARGET} m)
 set_target_properties(test_pg PROPERTIES OUTPUT_NAME test_pg_new)
 add_test(NAME pgmatch
          COMMAND sh "${PROJECT_SOURCE_DIR}/tests/run_pg_match.sh")
+
+# Optional native-text path: PDF/PostScript support and LaTeX fallback.
+add_executable(test_native test_native.c)
+target_include_directories(test_native PRIVATE
+  "${PROJECT_SOURCE_DIR}/include/pgplot")
+target_link_libraries(test_native PRIVATE ${PGPLOT_LINK_TARGET} m)
+add_test(NAME native COMMAND test_native)
+set_tests_properties(native PROPERTIES ENVIRONMENT "PGPLOT_DIR=;PGPLOT_FONT=")

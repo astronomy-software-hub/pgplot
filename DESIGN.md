@@ -34,7 +34,7 @@
 │ GRPCKG 内部层 gr*.f (98 例程)        │  状态: /GRCM00/,/GRCM01/ (grpckg1.inc)
 │ 设备表(8台)/裁剪/虚线/文本引擎/图像   │
 ├─────────────────────────────────────┤
-│ GREXEC(IDEV, IFUNC, ...) 生成跳转表  │  驱动协议: 30 个操作码
+│ GREXEC(IDEV, IFUNC, ...) 生成跳转表  │  驱动协议: 31 个操作码
 ├─────────────────────────────────────┤
 │ XXDRIV(IFUNC,RBUF,NBUF,CHR,LCHR)    │  每驱动单一入口
 │ Fortran 驱动(psdriv 等 ~35 个)      │  C 驱动(xwdriv/cgdriv/pndriv 等)
@@ -186,7 +186,7 @@ enum {
   PG_DRV_COUNT   = 0,  /* 返回注册驱动总数 */
   PG_DRV_DEVNAME = 1,  /* "PS    (PostScript file, landscape)" */
   PG_DRV_PHYSICAL= 2,  /* 物理范围 + 颜色索引范围 */
-  PG_DRV_RESOLUTION = 3, PG_DRV_CAPABILITIES = 4, /* 11 字符能力串 */
+  PG_DRV_RESOLUTION = 3, PG_DRV_CAPABILITIES = 4, /* 12 字符能力串，第 12 位 'T' = 原生文字 */
   PG_DRV_FNAME   = 5,  PG_DRV_SIZE = 6,  PG_DRV_MISC = 7,
   PG_DRV_OPEN    = 9,  PG_DRV_CLOSE = 10, PG_DRV_BEGIN = 11,
   PG_DRV_DRAWLINE= 12, PG_DRV_DRAWPOINT = 13, PG_DRV_END = 14,
@@ -194,7 +194,7 @@ enum {
   PG_DRV_ERASE   = 18, PG_DRV_LINEWIDTH = 19, PG_DRV_POLYFILL = 20,
   PG_DRV_SETCREP = 21, PG_DRV_PADJUST = 22, PG_DRV_ESCAPE = 23,
   PG_DRV_RECTFILL = 24, PG_DRV_PIXEL = 26, PG_DRV_MARKER = 28,
-  PG_DRV_QCREP   = 29, /* ... */
+  PG_DRV_QCREP   = 29, PG_DRV_TEXTGLYPH = 31, /* 原文字形：绘制/度量并回传字宽 */
 };
 
 typedef int (*pg_driver_fn)(int opcode, float *rbuf, int *nbuf,
@@ -215,6 +215,7 @@ typedef struct {
 - **内嵌为主**：构建期用 `src/font/pgpack.c`（pgpack.f 的 C 版）把 `grfont.txt` 打包为 `src/font/grfont_data.c`（`const int16 buffer[27000]` + `const int32 index[3000]`），编入库——零运行时文件依赖，且天然解决原版 Fortran unformatted 的字节序问题；
 - **保留文件覆盖**：`PGPLOT_FONT` 环境变量仍有效，支持加载自定义 `grfont.dat`（自描述格式：magic + 计数 + 数组，自带字节序处理）；
 - 查找顺序保持原版语义：`PGPLOT_FONT` → `PGPLOT_DIR` → 编译期默认路径（`pgplot_config.h` 中 `PGPLOT_DEFAULT_DATA_DIR` = `CMAKE_INSTALL_FULL_LIBEXECDIR/pgplot`）；字体缺失**不致命**（原版行为：全部符号视为空白）。
+- **可选原生文字（新增）**：`PGPLOT_NATIVE_TEXT=1` 且驱动能力串第 12 位为 `'T'` 时，GRTEXT/GRLEN/GRQTXT 通过操作码 31 把每个可打印 ASCII 字符交给驱动；PDF/PS 用标准 14 字体绘制并回传 advance/ascender/descender，核心据此排版对齐；不支持的驱动或字符（希腊字母、标记等）逐字回退 Hershey。默认关闭，保证与原版行为一致。
 
 ### 4.5 运行时环境兼容矩阵
 
@@ -222,7 +223,7 @@ typedef struct {
 
 | 机制 | 保留内容 |
 |---|---|
-| 环境变量 | `PGPLOT_FONT/DIR/RGB/DEV/TYPE/BUFFER/BACKGROUND/FOREGROUND/ENVOPT/DEBUG/IDENT` + 各驱动私有变量（PS_*/PNG_*/GIF_*/XW*…）|
+| 环境变量 | `PGPLOT_FONT/DIR/RGB/DEV/TYPE/BUFFER/BACKGROUND/FOREGROUND/ENVOPT/DEBUG/IDENT` + 各驱动私有变量（PS_*/PNG_*/GIF_*/XW*…）+ 新增 `PGPLOT_NATIVE_TEXT`（可选原生文字）|
 | 设备交互 | `PGOPEN('?')` 交互提示 + `PGLDEV` 设备清单（终端读入逻辑在 sys 层重写）|
 | 文件查找 | GRGFIL 四级顺序：专用 env → `$PGPLOT_DIR/名` → `$PGPLOT_DIR//名` → 默认目录 |
 | rgb.txt | 738 行颜色名库，`PGSCRN` 读取逻辑不变 |

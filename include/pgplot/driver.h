@@ -23,7 +23,8 @@ enum {
     PG_DRV_DEVNAME    = 1,  /* return device-type name (per MODE variant) */
     PG_DRV_PHYSICAL   = 2,  /* physical extent + color-index range (RBUF 1-6) */
     PG_DRV_RESOLUTION = 3,  /* device resolution (RBUF 1-3) */
-    PG_DRV_CAPABILITIES = 4,/* 11-char capability string in CHR */
+    PG_DRV_CAPABILITIES = 4,/* capability string in CHR (12 chars max;
+                               position 12 = 'T' for native text) */
     PG_DRV_FILENAME   = 5,  /* default file name */
     PG_DRV_DEFSIZE    = 6,  /* default physical size in inches */
     PG_DRV_DEFMISC    = 7,  /* miscellaneous defaults (RBUF 1-4) */
@@ -48,7 +49,16 @@ enum {
     PG_DRV_PIXELLINE  = 26, /* line of pixels (image transfer) */
     PG_DRV_MARKER     = 28, /* draw marker */
     PG_DRV_QCREP      = 29, /* query color representation */
-    PG_DRV_SCROLL     = 30  /* scroll rectangle */
+    PG_DRV_SCROLL     = 30, /* scroll rectangle */
+    PG_DRV_TEXTGLYPH  = 31  /* native text glyph: RBUF = {x, y, angle in
+                               degrees, cap height, font 1-4, character
+                               code, measure-only flag}. Draw one glyph
+                               at (x,y) with the current color (or only
+                               measure it when RBUF[6] != 0); return its
+                               advance width in RBUF[0] and NBUF=1.
+                               NBUF=0 means the driver cannot render
+                               this glyph; the core falls back to
+                               Hershey strokes. */
 };
 
 /* Capacity of the CHR buffer passed across the driver interface. */

@@ -6,8 +6,8 @@ void grqcap_(char *string, int string_len)
 {
     if (GRCIDE < 1) {
         grwarn_("GRQCAP - no graphics device is active.", 37);
-        pgstr_assign(string, string_len, "NNNNNNNNNN", 10);
+        pgstr_assign(string, string_len, "NNNNNNNNNNNN", 12);
     } else {
-        pgstr_assign(string, string_len, GRGCAP(GRCIDE), 11);
+        pgstr_assign(string, string_len, GRGCAP(GRCIDE), 12);
     }
 }

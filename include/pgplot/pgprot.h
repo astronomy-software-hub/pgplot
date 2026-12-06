@@ -131,9 +131,12 @@ void  grsyxd_(const int *symbol, int xygrid[], int *unused);
 void  grsymk_(const int *code, const int *font, int *symbol);
 void  grsyds_(int symbol[], int *nsymbs, const char *text, const int *font,
               int text_len);
+void  grsydc_(int symbol[], int *nsymbs, const char *text, const int *font,
+              int codes[], int fonts[], int text_len);
 void  grtext_(const int *center, const float *orient, const int *absxy,
               const float *x0, const float *y0, const char *string,
               int string_len);
+int   gr_native_text(void);
 void  grlen_(const char *string, float *d, int string_len);
 void  grqtxt_(const float *orient, const float *x0, const float *y0,
               const char *string, float xbox[], float ybox[],

@@ -203,3 +203,14 @@
 - **验证**：单页 PDF，无 overfull/underfull 警告；pdftoppm 渲染确认坐标轴、标签、等值线完整；生成文件 1901 行、1649 个 multiput
 - **.gitignore**：忽略 pgplot.tex 及 *.aux / *.log / *.pdf 构建产物
 - **备注**：该示例暴露的 PGCONT 闭合等值线问题已在前一提交修复
+
+## 2026-12-06 — 可选原生文字（PDF / PostScript）+ 字体示例
+
+- **机制**：新增驱动操作码 `PG_DRV_TEXTGLYPH`(31)，能力串扩为 12 字符、第 12 位 `'T'` 表示支持原生文字；`PGPLOT_NATIVE_TEXT=1` 且驱动支持时，GRTEXT/GRLEN/GRQTXT 逐字符调用驱动，驱动回传 advance/ascender/descender，核心据此排版、对齐与文字背景框；不支持原生文字的设备或无法映射的字符（希腊字母、标记等）逐字回退 Hershey。默认关闭，默认输出与原版一致
+- **PDF**：标准 14 字体（字体 1–4 → Helvetica / Times-Roman / Times-Italic / Times-BoldItalic）；页面 Resources 只列实际使用的字体；宽度/上下伸数据表见 `src/drivers/corefonts.h`（取自 Adobe AFM）
+- **PS**：`gsave/translate/rotate/0 0 moveto/findfont/scalefont/setfont/show/grestore`；`%%DocumentFonts` 列出实际字体；`%%BoundingBox` 计入文字
+- **示例**：`examples/c/fonts.c`（`example_fonts`）展示四种字体与行内转义；配合环境变量可在 /pdf、/ps 上对比 Hershey 笔画与轮廓字体
+- **修复（开发中暴露）**：
+  1. PS 的 `show` 在当前点绘制，`translate` 不重置当前点 → 文字全部叠在路径末端；补 `0 0 moveto`
+  2. 原生字形未应用上下标基线偏移 `fntbas` → 上下标落在基线上；按 `(-sina·fntbas·ratio, cosa·fntbas)` 偏移
+- **验证**：`pdftotext` 可提取全部标签；`pdffonts` 只列使用字体；Ghostscript 渲染 PS 正常；四种字体/行内转义/希腊字母回退/上下标/文字背景框均检查；PNG、LaTeX 在环境变量开启与关闭时输出字节一致（回退）；新增 CTest `native`；CTest 4/4、pgmatch 全绿

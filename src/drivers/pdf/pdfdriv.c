@@ -18,6 +18,7 @@
 
 #include "pgprot.h"
 #include "pgstr.h"
+#include "drivers/corefonts.h"
 
 #define PDF_MAXCOLORS   256
 #define PDF_DEF_WIDTH   10500   /* drawing area, milli-inches */
@@ -54,6 +55,7 @@ static float    pdf_r[PDF_MAXCOLORS], pdf_g[PDF_MAXCOLORS],
 static int      pdf_cindex = 1;
 static float    pdf_lw = 1.0f;
 static int      pdf_first = 1;
+static int      pdf_fontsused;      /* bit 1-4: native fonts used */
 
 /* polygon fill state (opcode 20) */
 static int      pdf_poly_left;      /* vertices left; <0 = inactive */
@@ -165,7 +167,7 @@ static void pdf_write_file(void)
     pdf_out = calloc(1, sizeof(*pdf_out));
     if (pdf_out == NULL)
         return;
-    nobjs = 2 + 2 * pdf_npages;
+    nobjs = 2 + 2 * pdf_npages + 4;   /* + the four standard fonts */
     offsets = calloc((size_t)nobjs + 1, sizeof(long));
     if (offsets == NULL) {
         free(pdf_out);
@@ -188,18 +190,50 @@ static void pdf_write_file(void)
     out_printf("] /Count %d >>\nendobj\n", pdf_npages);
 
     /* Page and content objects. */
-    for (i = 0; i < pdf_npages; i++) {
-        int pageno = 3 + 2 * i;
-        int contno = 4 + 2 * i;
-        offsets[pageno] = (long)pdf_out->len;
-        out_printf("%d 0 obj\n<< /Type /Page /Parent 2 0 R "
-                   "/MediaBox [0 0 %d %d] /Contents %d 0 R >>\nendobj\n",
-                   pageno, PDF_MEDIA_W, PDF_MEDIA_H, contno);
-        offsets[contno] = (long)pdf_out->len;
-        out_printf("%d 0 obj\n<< /Length %lu >>\nstream\n",
-                   contno, (unsigned long)pdf_pages[i].len);
-        out_append(pdf_pages[i].buf, pdf_pages[i].len);
-        out_append("\nendstream\nendobj\n", 18);
+    {
+        int fontbase = 3 + 2 * pdf_npages;
+        char fontres[160];
+        int frlen = 0, fi;
+        fontres[0] = '\0';
+        for (fi = 1; fi <= 4; fi++) {
+            if (pdf_fontsused & (1 << fi)) {
+                int n = snprintf(fontres + frlen,
+                                 sizeof(fontres) - (size_t)frlen,
+                                 "/F%d %d 0 R ", fi, fontbase + fi - 1);
+                if (n > 0 && frlen + n < (int)sizeof(fontres))
+                    frlen += n;
+            }
+        }
+        for (i = 0; i < pdf_npages; i++) {
+            int pageno = 3 + 2 * i;
+            int contno = 4 + 2 * i;
+            offsets[pageno] = (long)pdf_out->len;
+            if (frlen > 0)
+                out_printf("%d 0 obj\n<< /Type /Page /Parent 2 0 R "
+                           "/MediaBox [0 0 %d %d] /Contents %d 0 R "
+                           "/Resources << /Font << %s>> >> >>\nendobj\n",
+                           pageno, PDF_MEDIA_W, PDF_MEDIA_H, contno,
+                           fontres);
+            else
+                out_printf("%d 0 obj\n<< /Type /Page /Parent 2 0 R "
+                           "/MediaBox [0 0 %d %d] /Contents %d 0 R >>\n"
+                           "endobj\n",
+                           pageno, PDF_MEDIA_W, PDF_MEDIA_H, contno);
+            offsets[contno] = (long)pdf_out->len;
+            out_printf("%d 0 obj\n<< /Length %lu >>\nstream\n",
+                       contno, (unsigned long)pdf_pages[i].len);
+            out_append(pdf_pages[i].buf, pdf_pages[i].len);
+            out_append("\nendstream\nendobj\n", 18);
+        }
+        /* The four standard fonts used by native text (base-14, no
+         * embedding required). */
+        for (i = 0; i < 4; i++) {
+            int fn = fontbase + i;
+            offsets[fn] = (long)pdf_out->len;
+            out_printf("%d 0 obj\n<< /Type /Font /Subtype /Type1 "
+                       "/BaseFont /%s /Encoding /WinAnsiEncoding >>\n"
+                       "endobj\n", fn, pg_corefonts[i].ps_name);
+        }
     }
 
     /* Cross-reference table and trailer. */
@@ -258,9 +292,10 @@ void pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *nbuf = 3;
         return;
     case 4: /* H hardcopy, N cursor, N dash, A area fill, T thick,
-             * N rect, Q images(op26), N , Y qcolor, N software markers */
-        pgstr_assign(chr, chr_cap, "HNNATNQNYN", 10);
-        *lchr = 10;
+             * N rect, Q images(op26), N , Y qcolor, N software markers,
+             * N scroll, T native text */
+        pgstr_assign(chr, chr_cap, "HNNATNQNYNNT", 12);
+        *lchr = 12;
         return;
     case 5:
         pgstr_assign(chr, chr_cap, pdf_defnam, (int)strlen(pdf_defnam));
@@ -308,6 +343,7 @@ void pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         pdf_state = 1;
         pdf_npages = 0;
         pdf_cur = NULL;
+        pdf_fontsused = 0;
         rbuf[0] = 9.0f;         /* unit number (unused) */
         rbuf[1] = 1.0f;
         *nbuf = 2;
@@ -549,6 +585,43 @@ void pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         rbuf[2] = pdf_g[ci];
         rbuf[3] = pdf_b[ci];
         *nbuf = 4;
+        return;
+    }
+    case 31: { /* native text: draw one glyph, return its advance */
+        int fi = nintf_(rbuf[4]);
+        int code = nintf_(rbuf[5]);
+        const pg_corefont *cf;
+        float size, rad, ca, sa;
+        char esc[4];
+        int el = 0;
+        *nbuf = 0;
+        if (fi < 1 || fi > 4 || code < 32 || code > 126)
+            return;
+        if (rbuf[3] <= 0.0f)
+            return;
+        cf = PG_COREFONT(fi);
+        size = rbuf[3] / ((float)cf->cap_height / 1000.0f);
+        rad = rbuf[2] * (float)(3.14159265359 / 180.0);
+        ca = cosf(rad);
+        sa = sinf(rad);
+        if (rbuf[6] == 0.0f) {
+            if (!pdf_cur)
+                return;
+            pdf_fontsused |= 1 << fi;
+            if (code == '(' || code == ')' || code == '\\')
+                esc[el++] = '\\';
+            esc[el++] = (char)code;
+            esc[el] = '\0';
+            buf_printf(pdf_cur,
+                       "BT /F%d %.4f Tf %.6f %.6f %.6f %.6f %.2f %.2f Tm "
+                       "(%s) Tj ET\n",
+                       fi, size, ca, sa, -sa, ca, rbuf[0], rbuf[1], esc);
+        } else {
+            rbuf[1] = (float)cf->ascender / 1000.0f * size;
+            rbuf[2] = (float)cf->descender / 1000.0f * size;
+        }
+        rbuf[0] = (float)cf->width[code - 32] / 1000.0f * size;
+        *nbuf = 1;
         return;
     }
     default:

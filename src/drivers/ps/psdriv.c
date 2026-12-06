@@ -10,6 +10,7 @@
 #include "pgprot.h"
 #include "pgstr.h"
 #include "pgfont.h"
+#include "drivers/corefonts.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,7 @@ static FILE *ps_file;
 static char ps_obuf[132 + 1];
 static int ps_start, ps_color, ps_landscape;
 static int ps_unit_counter = 20;
+static int ps_fontsused;        /* bit 1-4: native fonts actually used */
 
 static const char ps_hexdig[16] = { '0','1','2','3','4','5','6','7',
                                     '8','9','A','B','C','D','E','F' };
@@ -237,7 +239,7 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 4: /* Misc device info (capabilities). */
-        pgstr_assign(chr, chr_cap, "HNNATNQNYM", 10);
+        pgstr_assign(chr, chr_cap, "HNNATNQNYMNT", 12);
         {
             int lv;
             grgenv_("PS_MARKERS", instr, &lv, 10, (int)sizeof(instr));
@@ -247,7 +249,7 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                     chr[9] = 'N';
             }
         }
-        *lchr = 10;
+        *lchr = 12;
         return;
 
     case 5: /* Default file name. */
@@ -287,6 +289,7 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         }
         grgenv_("PS_COLOR", instr, &lv, 9, (int)sizeof(instr));
         ps_color = lv > 0 || *mode == 3 || *mode == 4;
+        ps_fontsused = 0;
         if (ps_color) {
             for (ci = 0; ci < 16; ci++) {
                 ps_rvalue[ci] = ps_rinit[ci];
@@ -461,7 +464,28 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                 grps02_(&ps_ioerr, ps_file, instr, l);
             }
         }
-        grps02s(&ps_ioerr, ps_file, "%%DocumentFonts: ");
+        {
+            char fonts[128];
+            int fp = 0, fi;
+            fonts[0] = '\0';
+            for (fi = 1; fi <= 4; fi++) {
+                if (ps_fontsused & (1 << fi)) {
+                    int fn = snprintf(fonts + fp,
+                                      sizeof(fonts) - (size_t)fp,
+                                      "%s%s", fp ? " " : "",
+                                      PG_COREFONT(fi)->ps_name);
+                    if (fn > 0 && fp + fn < (int)sizeof(fonts))
+                        fp += fn;
+                }
+            }
+            if (fp > 0)
+                l = snprintf(instr, sizeof(instr),
+                             "%%%%DocumentFonts: %s", fonts);
+            else
+                l = snprintf(instr, sizeof(instr),
+                             "%%%%DocumentFonts: ");
+            grps02_(&ps_ioerr, ps_file, instr, l);
+        }
         l = snprintf(instr, sizeof(instr), "%%%%Pages: %d", ps_npage);
         grps02_(&ps_ioerr, ps_file, instr, l);
         grps02s(&ps_ioerr, ps_file, "%%EOF");
@@ -867,7 +891,66 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         rbuf[2] = ps_gvalue[ci];
         rbuf[3] = ps_bvalue[ci];
         return;
-    }
+
+    case 31: { /* native text: draw one glyph, return its advance */
+        int fi = nintf_(rbuf[4]);
+        int code = nintf_(rbuf[5]);
+        const pg_corefont *cf;
+        float size, adv, asc, desc, rad, ca, sa;
+        float gx[4], gy[4];
+        char esc[4];
+        int el = 0, k;
+        *nbuf = 0;
+        if (ps_state != 1 || ps_file == NULL || fi < 1 || fi > 4 ||
+            code < 32 || code > 126 || rbuf[3] <= 0.0f)
+            return;
+        cf = PG_COREFONT(fi);
+        size = rbuf[3] / ((float)cf->cap_height / 1000.0f);
+        adv = (float)cf->width[code - 32] / 1000.0f * size;
+        asc = (float)cf->ascender / 1000.0f * size;
+        desc = (float)cf->descender / 1000.0f * size;
+        if (rbuf[6] == 0.0f) {
+            ps_fontsused |= 1 << fi;
+            if (code == '(' || code == ')' || code == '\\')
+                esc[el++] = '\\';
+            esc[el++] = (char)code;
+            esc[el] = '\0';
+            if (ps_lobuf != 0) {
+                grps02_(&ps_ioerr, ps_file, ps_obuf, ps_lobuf);
+                ps_lobuf = 0;
+            }
+            l = snprintf(instr, sizeof(instr),
+                         "gsave %.2f %.2f translate %.4f rotate 0 0 "
+                         "moveto /%s findfont %.4f scalefont setfont "
+                         "(%s) show grestore",
+                         rbuf[0], rbuf[1], rbuf[2], cf->ps_name, size,
+                         esc);
+            grps02_(&ps_ioerr, ps_file, instr, l);
+            rad = rbuf[2] * (float)(3.14159265359 / 180.0);
+            ca = cosf(rad);
+            sa = sinf(rad);
+            gx[0] = 0.0f;  gy[0] = desc;
+            gx[1] = adv;   gy[1] = desc;
+            gx[2] = adv;   gy[2] = asc;
+            gx[3] = 0.0f;  gy[3] = asc;
+            for (k = 0; k < 4; k++) {
+                float x = rbuf[0] + gx[k] * ca - gy[k] * sa;
+                float y = rbuf[1] + gx[k] * sa + gy[k] * ca;
+                if (x < ps_bbxmin) ps_bbxmin = x;
+                if (x > ps_bbxmax) ps_bbxmax = x;
+                if (y < ps_bbymin) ps_bbymin = y;
+                if (y > ps_bbymax) ps_bbymax = y;
+            }
+            ps_lasti = -1;
+        } else {
+            rbuf[1] = asc;
+            rbuf[2] = desc;
+        }
+        rbuf[0] = adv;
+        *nbuf = 1;
+        return;
+    } /* end case 31 block */
+    } /* end switch (*ifunc) */
 
     /* Error: unimplemented function. */
 unimplemented:
