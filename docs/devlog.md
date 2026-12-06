@@ -221,3 +221,9 @@
 - **根因**：XW 驱动把绘制保存在 backing pixmap，仅在 end-picture/flush 时 `XCopyArea` 到窗口。窗口尚未被窗口管理器映射完成（或被遮挡）时，X 服务器不保留复制内容；退出前的“保持窗口”事件循环只处理 DestroyNotify/ClientMessage/KeyPress，**忽略 Expose**，因此从不重画 → 全黑。XIO 消息是 Ctrl-C 打断 Xlib 阻塞读触发的默认 IO 错误处理，不是根因
 - **修复**：保持循环处理 Expose（`count == 0` 时从 pixmap 重画）；DestroyNotify 时把 `dev->window` 置 0，避免对已销毁窗口再次 `XDestroyWindow`
 - **验证**：截图确认 example_fonts（四种字体）与 example_line_plot 窗口内容完整；Esc 正常退出且无 XIO；CTest 4/4
+
+## 2026-12-06 — 新增 API 参考文档（docs/api.md）
+
+- **内容**：公共 API 参考（英文）：110 个 `cpg*` 函数按 12 组（设备/视口/属性/图元/文字/坐标轴/误差棒/光标/直方图/等值线/图像/信息）列出签名与语义；另含文字转义表、单位约定、marker/线型/填充样式、Fortran ABI（符号、传址、隐藏长度、LOGICAL、回调）、驱动操作码与能力串、环境变量
+- **校验**：脚本比对 `include/pgplot/cpgplot.h` 的 110 个声明——全部覆盖且每个函数恰好一条签名条目
+- **索引**：docs/README.md、README.md、README.zh.md 增加 API 文档入口

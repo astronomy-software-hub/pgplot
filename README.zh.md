@@ -88,6 +88,9 @@ cc demo.c -o demo $(pkg-config --cflags --libs cpgplot) -lm
 # 或：-I<prefix>/include/pgplot -lpgplot
 ```
 
+完整 C API 参考、文字转义、Fortran ABI 与驱动接口见
+[docs/api.md](docs/api.md)。
+
 ### Fortran（既有程序无需修改）
 
 ```fortran

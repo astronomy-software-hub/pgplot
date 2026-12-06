@@ -88,6 +88,9 @@ cc demo.c -o demo $(pkg-config --cflags --libs cpgplot) -lm
 # or: -I<prefix>/include/pgplot -lpgplot
 ```
 
+See [docs/api.md](docs/api.md) for the complete C API reference,
+text escape sequences, the Fortran ABI and the driver interface.
+
 ### Fortran (existing programs unchanged)
 
 ```fortran
