@@ -144,6 +144,8 @@ void  pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
               int *lchr, int chr_cap, const int *mode);
 void  sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                int *lchr, int chr_cap, const int *mode);
+void  pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+               int *lchr, int chr_cap, const int *mode);
 
 /* ---- sys layer ---- */
 void  gruser_(char *string, int *length, int maxlen);

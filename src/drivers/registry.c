@@ -13,6 +13,8 @@
 
 void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
              int *lchr, int chr_cap, const int *mode);
+void pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+              int *lchr, int chr_cap, const int *mode);
 #include "pgplot/driver.h"
 
 #include <stddef.h>
@@ -39,6 +41,11 @@ static const pg_driver sdldriv_driver = {
     sdldriv_
 };
 
+static const pg_driver pdfdriv_driver = {
+    { "PDF", NULL, NULL, NULL },
+    pdfdriv_
+};
+
 const pg_driver *const pg_driver_table[] = {
     &nudriv_driver,
     &psdriv_driver,
@@ -48,6 +55,7 @@ const pg_driver *const pg_driver_table[] = {
     &pndriv_driver,
     &pndriv_driver,
     &sdldriv_driver,
+    &pdfdriv_driver,
 };
 
 const int pg_driver_count =

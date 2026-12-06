@@ -153,6 +153,7 @@ set(PGPLOT_CORE_SOURCES
   drivers/ps/psdriv.c
   drivers/png/pndriv.c
   drivers/sdl/sdldriv.c
+  drivers/pdf/pdfdriv.c
   drivers/registry.c
 )
 
