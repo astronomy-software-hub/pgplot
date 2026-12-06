@@ -20,6 +20,7 @@ option(PGPLOT_FORTRAN_ABI  "Export pg*/gr* Fortran ABI symbols" ON)
 option(PGPLOT_WITH_X11     "Build X11 drivers if available" ON)
 option(PGPLOT_WITH_SDL     "Build unified SDL2 window driver if available" ON)
 option(PGPLOT_WITH_PNG     "Build PNG driver if libpng is available" ON)
+option(PGPLOT_BUILD_EXAMPLES "Build example programs" ON)
 
 # Dependency probes (drivers attach in later phases; switches reflect
 # availability in pgplot_config.h already).
@@ -94,6 +95,10 @@ if(PGPLOT_BUILD_SHARED)
   set(PGPLOT_LINK_TARGET pgplot)
 else()
   set(PGPLOT_LINK_TARGET pgplot_static)
+endif()
+
+if(PGPLOT_BUILD_EXAMPLES)
+  add_subdirectory(examples)
 endif()
 
 if(BUILD_TESTING)

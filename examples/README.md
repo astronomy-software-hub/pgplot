@@ -1,0 +1,41 @@
+# Examples
+
+Runnable examples for both APIs. Each program takes the device name as
+its first argument; the default is `/ps` (writes `pgplot.ps` in the
+current directory). Other useful devices: `/png`, `/sdl`, `/null`.
+
+Build with the rest of the project (`PGPLOT_BUILD_EXAMPLES=ON`, the
+default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.
+
+## C examples (`c/`, uses `cpg*` from `cpgplot.h`)
+
+| Program | Demonstrates |
+|---|---|
+| `example_line_plot` | `cpgopen`/`cpgenv`/`cpglab`/`cpgline` — a labelled sine curve |
+| `example_contour` | `cpgcont` — contour lines of two 2-D Gaussians |
+| `example_image` | `cpgimag` + `cpgctab` + `cpgwedg` — image with rainbow colour table and colour bar |
+| `example_histogram` | `cpghist` + `cpgerrb` — histogram with Poisson error bars |
+| `example_window` | `cpgcurs` — interactive marker placement on `/sdl` |
+
+## Fortran examples (`f/`, uses the Fortran ABI `pg*`)
+
+| Program | Demonstrates |
+|---|---|
+| `example_f_line_plot` | the sine curve again, in Fortran, linked against the C library unchanged |
+| `example_f_scatter` | `pgpt` (Hershey markers), `pgptxt`, `pgtbox` — scatter plot with annotation |
+
+## Running
+
+```bash
+cd build/examples        # after cmake --build build
+./example_line_plot /ps      # -> pgplot.ps
+./example_line_plot /png     # -> pgplot.png
+./example_line_plot /null    # runs without output (smoke test)
+./example_window /sdl        # interactive: click to place markers, X quits
+```
+
+For Fortran compilation outside CMake:
+
+```bash
+gfortran f/line_plot.f -o line_plot -I<prefix>/include -L<prefix>/lib -lpgplot
+```
