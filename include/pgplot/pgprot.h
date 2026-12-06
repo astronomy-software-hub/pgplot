@@ -306,6 +306,57 @@ void  grxrgb_(const float *h, const float *l, const float *s,
               float *r, float *g, float *b);
 void  grqcr_(const int *ci, float *cr, float *cg, float *cb);
 void  grmsg_(const char *text, int text_len);
+void  pgcont_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float c[], const int *nc, const float tr[]);
+void  pgconx_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float c[], const int *nc,
+              void (*plot)(const int *, const float *, const float *,
+                           const float *));
+void  pgcons_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float c[], const int *nc, const float tr[]);
+void  pgconb_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float c[], const int *nc, const float tr[],
+              const float *blank);
+void  pgconf_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *c1, const float *c2, const float tr[]);
+void  pgconl_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *c, const float tr[], const char *label,
+              const int *intval, const int *minint, int label_len);
+void  pgcp_(const int *k, const float *x, const float *y, const float *z);
+void  pgcl_(const int *k, const float *x, const float *y, const float *z);
+void  pgqtxt_(const float *x, const float *y, const float *angle,
+              const float *fjust, const char *text, float xbox[],
+              float ybox[], int text_len);
+void  pggray_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *fg, const float *bg, const float tr[]);
+void  pgimag_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *a1, const float *a2, const float tr[]);
+void  pgctab_(const float l[], const float r[], const float g[],
+              const float b[], const int *nc, const float *contr,
+              const float *bright, const float *colsta);
+void  pgwedg_(const char *side, const float *disp, const float *width,
+              const float *fg, const float *bg, const char *label,
+              int side_len, int label_len);
+void  grgray_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *fg, const float *bg, const float pa[],
+              const int *minind, const int *maxind, const int *itrans);
+void  grimg0_(const float a[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *a1, const float *a2, const float pa[],
+              const int *minind, const int *maxind, const int *mode);
+void  grpixl_(const int ia[], const int *idim, const int *jdim,
+              const int *i1, const int *i2, const int *j1, const int *j2,
+              const float *x1, const float *x2, const float *y1,
+              const float *y2);
 
 #ifdef __cplusplus
 }

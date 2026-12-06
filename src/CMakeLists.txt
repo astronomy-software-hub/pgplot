@@ -64,6 +64,7 @@ set(PGPLOT_CORE_SOURCES
   grpckg/grscrl.c
   grpckg/grxrgb.c
   grpckg/grqcr.c
+  grpckg/grimg.c
   sys/gruser.c
   sys/grdate.c
   sys/grgcom.c
@@ -132,6 +133,11 @@ set(PGPLOT_CORE_SOURCES
   pg/pgqcs.c
   pg/pglen.c
   pg/pgtbox.c
+  pg/pgcont.c
+  pg/pgcons.c
+  pg/pgcl.c
+  pg/pgimage.c
+  pg/pgqtxt.c
   pg/pgmsg.c
   pg/pgenv.c
   pg/pgbox.c

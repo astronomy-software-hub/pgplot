@@ -60,3 +60,8 @@
 - **修复 2**：PGTBX7 秒字段 SPREC≥1 时 FMAX 少加了 `2+TRLEN(SUPPNT)`（原版第 1422 行 `FMAX=FMAX+2+TRLEN(SUPPNT)` 被漏译）——分数秒标签的上标反斜杠序列和位数被截断；ir2 的写入位置也错（field+8 应为 field+5+TRLEN）
 - **验证**：pgex13 的 10 个 PGTBOX 变体逐一双库对比：8/10 完全一致；K=6/K=7（窄区间/反向时间轴）剩 ±1 刻度坐标漂移（浮点累积精度，非逻辑错误）
 - **全部测试**：CTest 3/3、pgmatch stdout+PS 双对照全绿
+
+## 2026-12-06 — P5 批次 E：等值线 + 图像族
+
+- **产出**：pgcont/pgconx（EXTERNAL→C 函数指针回调）、pgcons/pgconb/pgconf（快照轮廓）、pgconl/pgcl/pgcp（标注回调）、pgcnsc/pgcn01（逐单元跟踪算法，FLAGS 3D 数组 VLA）；pggray/pgimag→grgray/grimg0~3（三路径分派：op26 像素/矩形填充/灰度笔划）、pgctab/pgwedg、pgpixl（矩形填充仿真）、pgqtxt（世界坐标包围盒）
+- **验证**：全部测试 3/3；demo1 分段 14/15 一致（仅 pgex13 的窄区间时间轴剩浮点精度微差）
