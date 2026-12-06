@@ -53,3 +53,10 @@
 - **修复**：pgrnd_ 返回 `nice[i]` 误用 Fortran 1 基索引访问 0 基 C 数组（1.21 舍入到 5 而非 2）——pgbox 刻度间隔全错、标签数量/数值随之全错。**教训：Fortran→C 移植中 `ARRAY(I)` 一律要写成 `array[i-1]`，含循环体外的函数返回**
 - **验证体系**：建立 demo1 分段二分工具 /tmp/bisect（提取 pgex1~15 独立驱动，双库计数对比）。修复后：pgex1/7/9 完全一致，pgex13 仅剩时间轴标注细节（78 行差，需下一批隔离 PGTBX4/7）
 - **demo 门现状**：pgdemo1 全量计数差异从 4 类缩到 1 类（pgex13 时间轴）
+
+## 2026-12-06 — P5 批次 D：pgtbox 双 bug 修复 + 变体验证完成
+
+- **修复 1**：PGTBX4 的 DO J=JST,JEND,INC 递减循环——C 的 `j<=jend` 在 inc=-1 时永远为假（Fortran DO 自动处理负步长）。改为 `(inc>0)?(j<=jend):(j>=jend)`。此前 pgex13 的反向时间轴（205.3→201.1）只画了第一个标签
+- **修复 2**：PGTBX7 秒字段 SPREC≥1 时 FMAX 少加了 `2+TRLEN(SUPPNT)`（原版第 1422 行 `FMAX=FMAX+2+TRLEN(SUPPNT)` 被漏译）——分数秒标签的上标反斜杠序列和位数被截断；ir2 的写入位置也错（field+8 应为 field+5+TRLEN）
+- **验证**：pgex13 的 10 个 PGTBOX 变体逐一双库对比：8/10 完全一致；K=6/K=7（窄区间/反向时间轴）剩 ±1 刻度坐标漂移（浮点累积精度，非逻辑错误）
+- **全部测试**：CTest 3/3、pgmatch stdout+PS 双对照全绿

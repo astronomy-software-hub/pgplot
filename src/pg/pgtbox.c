@@ -628,13 +628,13 @@ static void pgtbx7_(const char *suptyp, char signf, char asign,
                 memcpy(field + 5, super[3][suppnt], (size_t)trlen[suppnt]);
                 switch (sprec) {
                 case 1:
-                    snprintf(field + 8, 2, "%1d", ir2);
+                    snprintf(field + 5 + trlen[suppnt], 2, "%1d", ir2);
                     break;
                 case 2:
-                    snprintf(field + 8, 3, "%2d", ir2);
+                    snprintf(field + 5 + trlen[suppnt], 3, "%2d", ir2);
                     break;
                 default:
-                    snprintf(field + 8, 4, "%3d", ir2);
+                    snprintf(field + 5 + trlen[suppnt], 4, "%3d", ir2);
                     break;
                 }
             }
@@ -644,6 +644,9 @@ static void pgtbx7_(const char *suptyp, char signf, char asign,
             if (field[ip] == ' ')
                 field[ip] = '0';
             fmax = 1 + 2 + sprec;
+            /* Extend FMAX to cover backspace + superscript string
+             * (original line 1422: FMAX = FMAX + 2 + TRLEN(SUPPNT)) */
+            fmax = fmax + 2 + trlen[suppnt];
         } else {
             char tmpf[32];
             int ml = snprintf(tmpf, sizeof(tmpf), "%2d", nintf_(rval));
@@ -694,7 +697,7 @@ static void pgtbx4_(int doday, const char *suptyp, char axis, int convtl,
     float xlen2, ylen2;
     int is, sd, nt, izero = 0, ipos = 0, ineg = 0, it, i, j, k, sprec;
     int jst[2], jend[2], tlen, last = 0, ival[3], ivalo[3], ivalz[3];
-    int ivalf[3], ivall[3], npass, inc, ddl, hhl, mml;
+    int ivalf[3], ivall[3] = {0, 0, 0}, npass, inc, ddl, hhl, mml;
     char asign[PGTBX_MAXTIK], asignl, signf, text[80 + 1], axloc[2 + 1];
     int writ[4];
 
@@ -914,7 +917,8 @@ static void pgtbx4_(int doday, const char *suptyp, char axis, int convtl,
         inc = 1;
         if (jend[i - 1] < jst[i - 1])
             inc = -1;
-        for (j = jst[i - 1]; j <= jend[i - 1]; j += inc) {
+        for (j = jst[i - 1]; (inc > 0) ? (j <= jend[i - 1])
+                                       : (j >= jend[i - 1]); j += inc) {
             if (j != 1 && j != izero) {
                 pgtbx6_(doday, mod24, tscale, dd[j - 1], hh[j - 1],
                         mm[j - 1], ss[j - 1], ival, &rval, writ);
