@@ -125,7 +125,7 @@ static void grimg1_(const float a[], const int *idim, const int *jdim,
                 iv = *minind;
             }
             ii++;
-            rbuf[ii + 1] = (float)iv;
+            rbuf[ii] = (float)iv;   /* RBUF(II+1) 1-based */
             if (ii == 20) {
                 rbuf[0] = (float)ii;
                 nbuf = ii + 1;
@@ -169,8 +169,8 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
     iy1 = nintf_(GRYMIN(GRCIDE)) + 1;
     iy2 = nintf_(GRYMAX(GRCIDE)) - 1;
     den = pa[1] * pa[5] - pa[2] * pa[4];
-    xxaa = (-pa[4]) * pa[0] / den;
-    xxbb = pa[4] / den;
+    xxaa = (-pa[5]) * pa[0] / den;
+    xxbb = pa[5] / den;
     xyaa = (-pa[2]) * pa[3] / den;
     xybb = pa[2] / den;
     yyaa = (-pa[1]) * pa[3] / den;

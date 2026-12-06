@@ -1,3 +1,6 @@
 build
 .clice
 .claude/
+
+pgplot.ps
+pgplot.png
