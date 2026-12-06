@@ -92,6 +92,34 @@ set(PGPLOT_CORE_SOURCES
   pg/pgqvp.c
   pg/pgqinf.c
   pg/pgqdt.c
+  grpckg/grmova.c
+  grpckg/grlina.c
+  grpckg/grmovr.c
+  grpckg/grlinr.c
+  grpckg/grlin0.c
+  grpckg/grlin1.c
+  grpckg/grlin2.c
+  grpckg/grlin3.c
+  grpckg/grclip.c
+  grpckg/grclpl.c
+  grpckg/grtxy0.c
+  grpckg/grvct0.c
+  grpckg/grvect.c
+  grpckg/grfa.c
+  grpckg/grpocl.c
+  grpckg/grdot0.c
+  grpckg/grdot1.c
+  grpckg/grrec0.c
+  grpckg/grrect.c
+  grpckg/grmker.c
+  grpckg/grsyxd.c
+  grpckg/grsymk.c
+  grpckg/grsymk_data.c
+  pg/pgdraw1.c
+  pg/pgpoly.c
+  pg/pghtch.c
+  pg/pgrect.c
+  pg/pgeras.c
   drivers/null/nuldriv.c
   drivers/registry.c
 )

@@ -48,4 +48,7 @@ void pgpage_(void)
     PGXOFF(PGID) = PGXVP(PGID) + (float)(PGNXC(PGID) - 1) * PGXSZ(PGID);
     PGYOFF(PGID) = PGYVP(PGID) +
                    (float)(PGNY(PGID) - PGNYC(PGID)) * PGYSZ(PGID);
+    pgvw_();
+    PGADVS(PGID) = 1;
+    grterm_();
 }

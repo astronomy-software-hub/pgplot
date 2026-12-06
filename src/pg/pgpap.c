@@ -43,4 +43,8 @@ void pgpap_(const float *width, const float *aspect)
     grsets_(&PGID, &xsz, &ysz);
     PGXSZ(PGID) = xsz / (float)PGNX(PGID);
     PGYSZ(PGID) = ysz / (float)PGNY(PGID);
+    PGNXC(PGID) = PGNX(PGID);
+    PGNYC(PGID) = PGNY(PGID);
+    pgsch_((const float[]){1.0f});
+    pgvstd_();
 }

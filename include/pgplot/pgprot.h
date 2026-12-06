@@ -83,6 +83,42 @@ void  grexec_(const int *idev, const int *ifunc, float *rbuf, int *nbuf,
 void  grskpb_(const char *s, int *i, int s_len);
 void  grqdev_(char *device, int *l, int device_len);
 void  grqdt_(char *device, int device_len);
+void  grmova_(const float *x, const float *y);
+void  grlina_(const float *x, const float *y);
+void  grmovr_(const float *dx, const float *dy);
+void  grlinr_(const float *dx, const float *dy);
+void  grlin0_(const float *xp, const float *yp);
+void  grlin1_(const float *x0, const float *y0, const float *x1,
+              const float *y1, const int *reset);
+void  grlin2_(const float *x0, const float *y0,
+              const float *x1, const float *y1);
+void  grlin3_(const float *x0, const float *y0,
+              const float *x1, const float *y1);
+void  grclip_(const float *x, const float *y,
+              const float *xmin, const float *xmax,
+              const float *ymin, const float *ymax, int *c);
+void  grclpl_(const float *x0, const float *y0,
+              const float *x1, const float *y1, int *vis);
+void  grtxy0_(const int *absxy, const float *x, const float *y,
+              float *xt, float *yt);
+void  grvct0_(const int *mode, const int *absxy, const int *points,
+              const float x[], const float y[]);
+void  grvect_(const int *ident, const int *mode, const int *absxy,
+              const int *points, const float x[], const float y[]);
+void  grfa_(const int *n, const float px[], const float py[]);
+void  grpocl_(const int *n, const float px[], const float py[],
+              const int *edge, const float *val, const int *maxout,
+              int *nout, float qx[], float qy[]);
+void  grdot0_(const float *x, const float *y);
+void  grdot1_(const int *points, const float x[], const float y[]);
+void  grrec0_(const float *x0, const float *y0,
+              const float *x1, const float *y1);
+void  grrect_(const float *x0, const float *y0,
+              const float *x1, const float *y1);
+void  grmker_(const int *symbol, const int *absxy, const int *n,
+              const float x[], const float y[]);
+void  grsyxd_(const int *symbol, int xygrid[], int *unused);
+void  grsymk_(const int *code, const int *font, int *symbol);
 
 /* ---- sys layer ---- */
 void  gruser_(char *string, int *length, int maxlen);
@@ -159,6 +195,18 @@ void  pgqinf_(const char *item, char *value, int *length,
 void  pgqdt_(const int *n, char *type, int *tlen, char *descr, int *dlen,
              int *inter, int type_len, int descr_len);
 void  pgqndt_(int *ndev);
+void  pgline_(const int *n, const float xpts[], const float ypts[]);
+void  pgmove_(const float *x, const float *y);
+void  pgdraw_(const float *x, const float *y);
+void  pgpt_(const int *n, const float xpts[], const float ypts[],
+            const int *symbol);
+void  pgpt1_(const float *xpt, const float *ypt, const int *symbol);
+void  pgpoly_(const int *n, const float xpts[], const float ypts[]);
+void  pghtch_(const int *n, const float x[], const float y[],
+              const float *da);
+void  pgrect_(const float *x1, const float *x2,
+              const float *y1, const float *y2);
+void  pgeras_(void);
 
 #ifdef __cplusplus
 }
