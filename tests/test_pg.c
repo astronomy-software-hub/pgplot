@@ -55,6 +55,15 @@ extern void  pgqid_(int *);
 extern void  pgqinf_(const char *, char *, int *, int, int);
 extern void  pgqdt_(int *, char *, int *, char *, int *, int *, int, int);
 extern void  pgqndt_(int *);
+extern void  pgtext_(const float *, const float *, const char *, int);
+extern void  pgptxt_(const float *, const float *, const float *,
+                     const float *, const char *, int);
+extern void  pglab_(const char *, const char *, const char *,
+                    int, int, int);
+extern void  pgmtxt_(const char *, const float *, const float *,
+                     const float *, const char *, int, int);
+extern void  pgnumb_(const int *, const int *, const int *,
+                     char *, int *, int);
 extern void  pgline_(const int *, const float *, const float *);
 extern void  pgmove_(const float *, const float *);
 extern void  pgdraw_(const float *, const float *);
@@ -83,16 +92,17 @@ static void pqinf(const char *item, int ilen)
     pstr(item, value, length);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     int id, i, n;
     setvbuf(stdout, NULL, _IONBF, 0);
     float f1, f2, f3, f4;
     char buf[128];
     int len;
+    const char *dev = argc > 1 ? argv[1] : "/null";
 
     /* ---- open ---- */
-    id = pgopen_("/null", 5);
+    id = pgopen_(dev, (int)strlen(dev));
     printf("pgopen=%d\n", id);
 
     pqinf("VERSION", 7);
@@ -234,6 +244,85 @@ int main(void)
     pqinf("STATE", 5);
 
     pgend_();
+
+    /* ---- P4 text session on the requested device ---- */
+    if (argc > 1) {
+        float tx = 3.0f, ty = 6.0f;
+        float ang = 45.0f, fj = 0.5f;
+        int mm, pp, form, ncv;
+        char numbuf[32];
+        id = pgopen_(dev, (int)strlen(dev));
+        printf("ps pgopen=%d\n", id);
+        f1 = 0.0f; f2 = 10.0f; f3 = 0.0f; f4 = 10.0f;
+        pgswin_(&f1, &f2, &f3, &f4);
+        f1 = 0.1f; f2 = 0.9f; f3 = 0.1f; f4 = 0.9f;
+        pgsvp_(&f1, &f2, &f3, &f4);
+        f1 = 0.0f; f2 = 1.0f; f3 = 0.0f; f4 = 1.0f;
+        pgsvp_(&f1, &f2, &f3, &f4);
+        /* text with escapes, four fonts, several sizes */
+        for (i = 1; i <= 4; i++) {
+            pgscf_(&i);
+            f1 = 3.0f; f2 = 1.5f * (float)i;
+            pgptxt_(&f1, &f2, (const float[]){0.0f},
+                    (const float[]){0.0f},
+                    "Ord\\u2\\d10\\d\\gABg\\fn\\(2137)\\m25\\x\\.", 33);
+        }
+        i = 1; pgscf_(&i);
+        /* justified, rotated text */
+        tx = 5.0f; ty = 6.0f; ang = 45.0f; fj = 0.5f;
+        pgptxt_(&tx, &ty, &ang, &fj, "rotated 45 fjust 0.5", 20);
+        tx = 5.0f; ty = 7.0f; ang = 90.0f; fj = 1.0f;
+        pgptxt_(&tx, &ty, &ang, &fj, "vertical", 8);
+        /* text background color */
+        i = 1; pgstbg_(&i);
+        tx = 5.0f; ty = 5.0f;
+        pgptxt_(&tx, &ty, (const float[]){0.0f}, (const float[]){0.0f},
+                "with background", 15);
+        i = -1; pgstbg_(&i);
+        /* markers on the PS marker font path */
+        for (i = 0; i <= 5; i++) {
+            float mx = 1.0f + (float)i, my = 8.0f;
+            int si = i;
+            pgpt1_(&mx, &my, &si);
+        }
+        /* pgnumb round-trips drawn as text */
+        {
+            struct { int mm, pp, form; } cases[] = {
+                {123, 2, 0}, {1234, 5, 1}, {456, -3, 0}, {78, -2, 1},
+                {5, 3, 2}, {0, 0, 0}, {-42, 1, 0}, {98765, -4, 2}
+            };
+            for (i = 0; i < 8; i++) {
+                mm = cases[i].mm; pp = cases[i].pp; form = cases[i].form;
+                pgnumb_(&mm, &pp, &form, numbuf, &ncv, (int)sizeof(numbuf));
+                if (ncv > (int)sizeof(numbuf))
+                    ncv = (int)sizeof(numbuf);
+                if (ncv < 1)
+                    ncv = 1;
+                {
+                    float nx = 1.0f + (float)i;
+                    pgptxt_(&nx, (const float[]){9.0f},
+                            (const float[]){0.0f}, (const float[]){0.0f},
+                            numbuf, ncv);
+                }
+            }
+        }
+        /* margin text: all sides */
+        pgmtxt_("T", (const float[]){1.0f}, (const float[]){0.5f},
+                (const float[]){0.0f}, "top", 1, 3);
+        pgmtxt_("B", (const float[]){1.0f}, (const float[]){0.5f},
+                (const float[]){0.0f}, "bottom", 1, 6);
+        pgmtxt_("L", (const float[]){1.0f}, (const float[]){0.5f},
+                (const float[]){0.0f}, "left", 1, 4);
+        pgmtxt_("R", (const float[]){1.0f}, (const float[]){0.5f},
+                (const float[]){0.0f}, "right", 1, 5);
+        pgmtxt_("LV", (const float[]){1.0f}, (const float[]){0.5f},
+                (const float[]){0.0f}, "lv", 2, 2);
+        pgmtxt_("RV", (const float[]){1.0f}, (const float[]){0.5f},
+                (const float[]){0.0f}, "rv", 2, 2);
+        pglab_("x label", "y label", "top label", 7, 7, 10);
+        pgclos_();
+        pgend_();
+    }
     (void)buf; (void)len;
     return 0;
 }

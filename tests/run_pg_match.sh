@@ -44,10 +44,37 @@ normalize() {
 
 normalize "$BIN_DIR/out_ref.txt"
 normalize "$BIN_DIR/out_new.txt"
+ok=1
 
 if diff -u "$BIN_DIR/out_ref.txt.norm" "$BIN_DIR/out_new.txt.norm"; then
-    echo "pgmatch: outputs identical (modulo normalized lines)"
+    echo "pgmatch: stdout identical (modulo normalized lines)"
 else
-    echo "pgmatch: OUTPUTS DIFFER"
-    exit 1
+    echo "pgmatch: STDOUT DIFFERS"
+    ok=0
 fi
+
+# P4 gate: PostScript golden comparison. Each binary opens /ps in its
+# own directory; the volatile %%For/%%CreationDate lines are stripped.
+mkdir -p "$BIN_DIR/ps_new" "$BIN_DIR/ps_ref"
+(cd "$BIN_DIR/ps_new" && env -u PGPLOT_DIR -u PGPLOT_FONT -u PGPLOT_RGB \
+    -u PGPLOT_DEV -u PGPLOT_TYPE "$BIN_DIR/test_pg_new" /ps \
+    > run.log 2>&1)
+(cd "$BIN_DIR/ps_ref" && env -u PGPLOT_DIR -u PGPLOT_RGB \
+    -u PGPLOT_DEV -u PGPLOT_TYPE PGPLOT_DEBUG=1 GFORTRAN_UNBUFFERED_ALL=1 \
+    PGPLOT_FONT=/tmp/pgplot-ref/build/fonts/grfont.dat \
+    LD_LIBRARY_PATH="$(dirname "$REF_LIB"):$LD_LIBRARY_PATH" \
+    "$BIN_DIR/test_pg_ref" /ps > run.log 2>&1)
+# The original writes padded fixed-length buffers (trailing blanks);
+# PostScript ignores them, so strip trailing whitespace on both sides.
+sed -e '/^%%For:/d' -e '/^%%CreationDate:/d' -e 's/[ ]*$//' \
+    "$BIN_DIR/ps_new/pgplot.ps" > "$BIN_DIR/ps_new/norm.ps"
+sed -e '/^%%For:/d' -e '/^%%CreationDate:/d' -e 's/[ ]*$//' \
+    "$BIN_DIR/ps_ref/pgplot.ps" > "$BIN_DIR/ps_ref/norm.ps"
+if diff -u "$BIN_DIR/ps_ref/norm.ps" "$BIN_DIR/ps_new/norm.ps"; then
+    echo "pgmatch: PostScript identical (modulo normalized lines)"
+else
+    echo "pgmatch: POSTSCRIPT DIFFERS"
+    ok=0
+fi
+
+[ "$ok" = 1 ] || exit 1
