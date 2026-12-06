@@ -148,6 +148,7 @@ set(PGPLOT_CORE_SOURCES
   pg/pghist.c
   pg/pghi2d.c
   pg/pgmisc2.c
+  cpg/cpgplot.c
   drivers/null/nuldriv.c
   drivers/ps/psdriv.c
   drivers/png/pndriv.c

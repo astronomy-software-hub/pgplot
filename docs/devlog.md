@@ -114,3 +114,10 @@
 - **安装后链接测试**：C 程序从安装目录链接并运行成功
 - **符号审计**：110 pg* 导出 ✓，110 cpg* 包装 ✓，217 总导出符号（含 gr* 内部层）
 - **库布局**：libpgplot.so（核心 + 驱动）+ libcpgplot.so（C 绑定）+ libpgplot.a（静态）
+
+## 2026-12-06 — 合并 libcpgplot 进 libpgplot（单库 + 兼容符号链接）
+
+- **变更**：cpgplot.c 移入 src/cpg/（与 drivers 一致：参与编译的源码归入 src/）；cpg* 包装直接编入 libpgplot.so，删除独立的 libcpgplot 构建目标
+- **兼容层**：安装时创建 `libcpgplot.so → libcpgplot.so.0 → libpgplot.so.0` 符号链接，旧构建脚本 `-lcpgplot -lpgplot` 无需修改；cpgplot.h 与 cpgplot.pc 照常安装
+- **验证**：三种链接方式全部通过——① `-lcpgplot -lpgplot`（旧式）② `-lpgplot`（新式单库）③ `pkg-config cpgplot` + `#include <cpgplot.h>`（与原版 pkg-config 约定一致）
+- **理由**：纯 C99 实现无 Fortran/C 分离需求，单库更简洁；符号链接保留向后兼容

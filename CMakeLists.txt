@@ -74,17 +74,20 @@ configure_file(pgplot_config.h.in
 
 add_subdirectory(src)
 
-# libcpgplot -- C binding wrapper library
-add_library(cpgplot SHARED cpg/cpgplot.c)
-target_include_directories(cpgplot PRIVATE
-  "${PROJECT_SOURCE_DIR}/include"
-  "${PROJECT_BINARY_DIR}/include")
-target_link_libraries(cpgplot PRIVATE ${PGPLOT_LINK_TARGET})
-set_target_properties(cpgplot PROPERTIES
-  OUTPUT_NAME cpgplot
-  VERSION ${PROJECT_VERSION}
-  SOVERSION ${PGPLOT_SOVERSION})
-install(TARGETS cpgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+# libcpgplot compatibility: the cpg* wrappers are compiled directly
+# into libpgplot. A libcpgplot.so symlink keeps existing -lcpgplot
+# build scripts working (two-library layout preserved at link time).
+if(PGPLOT_BUILD_SHARED)
+  install(CODE "
+    set(LIBDIR \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}\")
+    execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
+      libpgplot.so.${PGPLOT_SOVERSION}
+      \"\${LIBDIR}/libcpgplot.so.${PGPLOT_SOVERSION}\")
+    execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
+      libcpgplot.so.${PGPLOT_SOVERSION}
+      \"\${LIBDIR}/libcpgplot.so\")
+  ")
+endif()
 
 # Link target for internal consumers (tests, examples).
 if(PGPLOT_BUILD_SHARED)
