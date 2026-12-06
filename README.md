@@ -20,7 +20,7 @@ The core rewrite is complete and verified:
 | PostScript / PNG golden file comparison | Byte-identical (after normalizing date lines) |
 | Unit tests (string semantics / font data / dual-library comparison) | CTest 3/3 |
 
-See [DESIGN.md](DESIGN.md) (architecture and technical decisions) and [docs/devlog.md](docs/devlog.md) (development log).
+See [docs/DESIGN.md](docs/DESIGN.md) (architecture and technical decisions) and [docs/devlog.md](docs/devlog.md) (development log).
 
 ## Build & install
 

@@ -418,7 +418,7 @@ Capability-string positions used by the core:
 
 The exhaustive driver semantics, including the native-text opcode 31
 protocol, are documented in `include/pgplot/driver.h` and
-[DESIGN.md](../DESIGN.md) §4.3–4.4.
+[DESIGN.md](DESIGN.md) §4.3–4.4.
 
 ## Environment variables
 

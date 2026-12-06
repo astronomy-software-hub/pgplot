@@ -20,7 +20,7 @@ PGPLOT 图形子程序库的 **纯 C99 重写**，API 与原版 [PGPLOT 5.2.2](h
 | PostScript / PNG 输出 golden 文件对比 | 逐字节一致（归一化日期行后） |
 | 单元测试（字符串语义 / 字体数据 / 双库对照） | CTest 3/3 |
 
-详见 [DESIGN.md](DESIGN.md)（架构与技术方案）与 [docs/devlog.md](docs/devlog.md)（开发日志）。
+详见 [docs/DESIGN.md](docs/DESIGN.md)（架构与技术方案）与 [docs/devlog.md](docs/devlog.md)（开发日志）。
 
 ## 构建与安装
 
