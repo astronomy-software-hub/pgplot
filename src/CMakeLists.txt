@@ -1,12 +1,80 @@
-# src/ -- core library objects (util/font layers; grows each phase).
+# src/ -- core library objects (state/util/font layers; grows each phase).
 set(PGPLOT_FONT_GENC "${CMAKE_BINARY_DIR}/fonts/grfont_data.c")
 set_source_files_properties("${PGPLOT_FONT_GENC}" PROPERTIES GENERATED TRUE)
 
 set(PGPLOT_CORE_SOURCES
   pgstr.c
   pgsys.c
+  pgstate.c
   font/pgfont.c
   "${PGPLOT_FONT_GENC}"
+  grpckg/grinit.c
+  grpckg/grexec.c
+  grpckg/grpars.c
+  grpckg/grdtyp.c
+  grpckg/gropen.c
+  grpckg/grslct.c
+  grpckg/grclos.c
+  grpckg/grterm.c
+  grpckg/grbpic.c
+  grpckg/grepic.c
+  grpckg/grpage.c
+  grpckg/gretxt.c
+  grpckg/grprom.c
+  grpckg/grqcap.c
+  grpckg/grarea.c
+  grpckg/grsetc.c
+  grpckg/grchsz.c
+  grpckg/grsize.c
+  grpckg/grtrn0.c
+  grpckg/grtran.c
+  grpckg/grqtyp.c
+  grpckg/grqcol.c
+  grpckg/grsci.c
+  grpckg/grqci.c
+  grpckg/grslw.c
+  grpckg/grqlw.c
+  grpckg/grsls.c
+  grpckg/grqls.c
+  grpckg/grsfnt.c
+  grpckg/grqfnt.c
+  grpckg/grscr.c
+  grpckg/grsets.c
+  grpckg/grfao.c
+  grpckg/grskpb.c
+  grpckg/grqdev.c
+  sys/gruser.c
+  sys/grdate.c
+  sys/grgcom.c
+  sys/grtter.c
+  pg/pginit.c
+  pg/pgnoto.c
+  pg/pgopen.c
+  pg/pgbeg.c
+  pg/pgend.c
+  pg/pgclos.c
+  pg/pgslct.c
+  pg/pgask.c
+  pg/pgbbuf.c
+  pg/pgebuf.c
+  pg/pgupdt.c
+  pg/pgpage.c
+  pg/pgpanl.c
+  pg/pgpap.c
+  pg/pgsubp.c
+  pg/pgsvp.c
+  pg/pgvsiz.c
+  pg/pgvstd.c
+  pg/pgswin.c
+  pg/pgvw.c
+  pg/pgsch.c
+  pg/pgset1.c
+  pg/pgscrn.c
+  pg/pgqset1.c
+  pg/pgqvp.c
+  pg/pgqinf.c
+  pg/pgqdt.c
+  drivers/null/nuldriv.c
   drivers/registry.c
 )
 
