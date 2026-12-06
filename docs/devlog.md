@@ -27,3 +27,10 @@
 - **修复**：① 移植签名全面改为 Fortran ABI 引用传递（此前按值传递与原版静默不兼容，由对照测试发现）；② pgpap.f/pgpage.f 因截断读取漏尾部分别补回 4/3 行（教训：批量读取必须核对文件尾）；③ nuldriv 消息长度改用 strlen；④ run_pg_match.sh 加 GFORTRAN_UNBUFFERED_ALL=1（libgfortran 缓冲导致 ref 输出乱序的假差异）
 - **文档**：仓库结构调整（fonts/ 并入 src/font/、驱动归 src/drivers/）；提交信息改英文 [add/fix/update] 格式；git 邮箱改为 zhangyazhou416@outlook.com（历史已重写）
 - **提交**：本次 P3 提交 + 前序结构调整提交
+
+## 2026-12-06 — P4 完成：文本引擎 + PostScript 驱动
+
+- **产出**：grsyds/grtext/grlen/grqtxt 文本引擎；pgtext/pgptxt/pglab/pgmtxt/pgnumb；psdriv.c（PSDRIV 6.6 完整移植：4 变体、缓冲输出、BoundingBox 跟踪、PS 字体标记 /M0~M31、图片原语 op26）；注册表扩至 5 槽（NULL+PS×4，MODE 自动推导）
+- **验证（P4 硬验收门）**：test_pg.c 增加 PS 会话（四字体+转义序列文本、旋转/对齐、背景色、标记、pgnumb 8 格式、六向 pgmtxt、pglab），双库分别在 /ps 出图——归一化后 **PostScript 逐字节一致**
+- **修复**：gruser_ 漏设 *length（原源码截断误读）；snprintf 的 %% 折叠成单 %（BoundingBox/Pages/For/CreationDate 四处）；grexec MODE 推导 off-by-one（首个多槽驱动错位）；**ref 库缺字体**——对照脚本为其指定基线 grfont.dat 后文本笔画才可比（此前字形全部退化为空，是本次最大迷惑点）
+- **教训**：PGPLOT 转义串写进 C 字面量需双写反斜杠；Fortran 字符赋值的空格填充语义靠 pgstr_assign 保真；snprintf 格式串中的 % 要成对注意
