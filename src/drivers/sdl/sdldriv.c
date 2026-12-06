@@ -89,7 +89,8 @@ static void sdl_set_pixel(sdl_dev_t *dev, int x, int y, int ci)
     g = dev->ctable[ci * 3 + 1];
     b = dev->ctable[ci * 3 + 2];
     colour = (Uint32)(0xFF000000 | (r << 16) | (g << 8) | b);
-    dev->pixels[y * dev->w + x] = colour;
+    /* SDL texture rows run top-down; PGPLOT device y runs bottom-up. */
+    dev->pixels[(dev->h - 1 - y) * dev->w + x] = colour;
 }
 
 static void sdl_fill_rect(sdl_dev_t *dev, int x1, int y1, int x2, int y2,
@@ -484,13 +485,15 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             for (int yy = 0; yy < h; yy++)
                 for (int xx = 0; xx < w; xx++)
                     tmp[yy * w + xx] =
-                        dev->pixels[(y1 + yy) * dev->w + x1 + xx];
+                        dev->pixels[(dev->h - 1 - (y1 + yy)) * dev->w +
+                                    x1 + xx];
             for (int yy = 0; yy < h; yy++)
                 for (int xx = 0; xx < w; xx++) {
                     int ty = y1 + yy + dy;
                     int tx = x1 + xx + dx;
                     if (ty >= 0 && ty < dev->h && tx >= 0 && tx < dev->w)
-                        dev->pixels[ty * dev->w + tx] = tmp[yy * w + xx];
+                        dev->pixels[(dev->h - 1 - ty) * dev->w + tx] =
+                            tmp[yy * w + xx];
                 }
             free(tmp);
         }

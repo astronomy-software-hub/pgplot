@@ -159,3 +159,9 @@
 - **现象**：`example_contour /sdl` 窗口一闪而过
 - **根因 1**：SDL 驱动 opcode 8（选设备）把 opcode 9 返回的设备号又减了 1（`sdl_active = rbuf[1] - 1`），而 GRUNIT 本就是 0 起设备号 → sdl_active=-1 → 后续所有绘制 opcode 的 dev 均为 NULL，窗口画面空白。改为直接使用返回值（与 PNG 驱动同约定）
 - **根因 2**：程序调用 cpgclos 时驱动立即销毁窗口；原版 X11 窗口由独立 pgxwin_server 保活。SDL 驱动关闭时改为**保持最后一帧并等待用户关闭**（窗口关闭按钮 / Esc / Enter / Q），`PGPLOT_SDL_HOLD=0` 可禁用（脚本场景）。真机 X11 验证：默认挂起等待、HOLD=0 立即退出
+
+## 2026-12-06 — 修复 /SDL 图像上下颠倒
+
+- **根因**：SDL 纹理行序自上而下，而 PGPLOT 设备坐标 y 向上；驱动把设备行直接写入纹理 → 画面垂直翻转
+- **修复**：sdl_set_pixel 与 opcode 30（滚动）统一做行翻转 `(h-1-y)`；用不对称图案（左上象限填充矩形）导出缓冲验证：红色区域落在上/左 ✓
+- **验证**：真机 X11 挂起等待正常；CTest 3/3、pgmatch 双对照全绿
