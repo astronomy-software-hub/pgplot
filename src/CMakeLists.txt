@@ -1,5 +1,23 @@
 # src/ -- core library objects (state/util/font layers; grows each phase).
-set(PGPLOT_FONT_GENC "${CMAKE_BINARY_DIR}/fonts/grfont_data.c")
+
+# Font data generation (fonts/pgpack -> embedded C source + grfont.dat).
+add_executable(pgpack font/pgpack.c)
+set(PGPLOT_FONT_TXT "${CMAKE_CURRENT_SOURCE_DIR}/font/grfont.txt")
+set(PGPLOT_FONT_DAT "${CMAKE_CURRENT_BINARY_DIR}/font/grfont.dat")
+set(PGPLOT_FONT_GENC "${CMAKE_CURRENT_BINARY_DIR}/font/grfont_data.c")
+add_custom_command(
+  OUTPUT "${PGPLOT_FONT_DAT}" "${PGPLOT_FONT_GENC}"
+  COMMAND ${CMAKE_COMMAND} -E make_directory
+          "${CMAKE_CURRENT_BINARY_DIR}/font"
+  COMMAND pgpack "${PGPLOT_FONT_TXT}" "${PGPLOT_FONT_DAT}" "${PGPLOT_FONT_GENC}"
+  DEPENDS pgpack "${PGPLOT_FONT_TXT}"
+  COMMENT "Packing Hershey font data"
+  VERBATIM)
+add_custom_target(pgplot_font_data DEPENDS "${PGPLOT_FONT_DAT}"
+                                           "${PGPLOT_FONT_GENC}")
+install(FILES "${PGPLOT_FONT_DAT}"
+        DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot")
+
 set_source_files_properties("${PGPLOT_FONT_GENC}" PROPERTIES GENERATED TRUE)
 
 set(PGPLOT_CORE_SOURCES

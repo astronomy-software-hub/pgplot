@@ -72,7 +72,6 @@ set(PGPLOT_WITH_PNG ${PGPLOT_WITH_PNG_VALUE})
 configure_file(pgplot_config.h.in
   "${PROJECT_BINARY_DIR}/include/pgplot/pgplot_config.h" @ONLY)
 
-add_subdirectory(fonts)
 add_subdirectory(src)
 
 # Link target for internal consumers (tests, examples).
@@ -86,7 +85,7 @@ if(BUILD_TESTING)
   add_subdirectory(tests)
 endif()
 
-# Data files (color-name database; grfont.dat is installed by fonts/).
+# Data files (color-name database; grfont.dat is installed by src/).
 install(FILES "${PROJECT_SOURCE_DIR}/data/rgb.txt"
         DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot")
 

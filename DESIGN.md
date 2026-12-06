@@ -92,9 +92,9 @@ pgplot/
 ├── src/
 │   ├── pgstr.{h,c}             # Fortran CHARACTER 语义辅助（grtrim/grtoup/gritoc/grctoi 移植）✔ P1
 │   ├── pgsys.{h,c}             # GRGENV/GRWARN/GRGMSG/GRGFIL（原 sys 层 + 路径查找）✔ P1
-│   ├── pgfont.{h,c}            # /GRSYMB/ 状态 + grsy00 加载（内嵌数据优先，env 覆盖）✔ P1
+│   ├── font/                   # 字体子系统：pgfont.c 加载 + grsyxd/grsymk/grsyds 解码映射转义（P4）
+│   │                           #   + pgpack.c 打包工具 + grfont.txt（构建期生成内嵌数据，✔ P1）
 │   ├── state/                  # grpckg1.inc/pgplot.inc → 状态结构体 + 全局单例（P2）
-│   ├── font/                   # 解码(grsyxd) + 映射(grsymk) + 转义(grsyds)（P4）
 │   ├── grpckg/                 # gr*.c 98 个内部例程（1:1 映射原文件）（P2~P5）
 │   ├── pg/                     # pg*.c 141 个公开例程（1:1 映射原文件）（P2~P5）
 │   ├── fabi/                   # Fortran ABI 兼容层（pg*_ 符号 → 内部调用）（P8 收口）
@@ -108,7 +108,6 @@ pgplot/
 │       ├── widget/             # xmotif/xathena/xtk/ptk（可选库）
 │       └── servers/            # pgxwin_server、(pgdisp → 顶层独立目标)
 ├── cpg/                        # cpg*.c 110 个 C 绑定（手写，以原版生成物为参照）→ libcpgplot
-├── fonts/                      # grfont.txt + pgpack.c（构建期生成内嵌数据 + grfont.dat）✔ P1
 ├── data/rgb.txt                # 738 行颜色名库 ✔ P1
 ├── examples/                   # pgdemo1~17 的 C 版 + cpgdemo + demo runner 脚本
 └── tests/                      # 单元测试（✔ P1：fstr/font）+ golden 对照工具、符号表检查
@@ -213,7 +212,7 @@ typedef struct {
 
 ### 4.4 字体子系统
 
-- **内嵌为主**：构建期用 `fonts/pgpack.c`（pgpack.f 的 C 版）把 `grfont.txt` 打包为 `src/font/grfont_data.c`（`const int16 buffer[27000]` + `const int32 index[3000]`），编入库——零运行时文件依赖，且天然解决原版 Fortran unformatted 的字节序问题；
+- **内嵌为主**：构建期用 `src/font/pgpack.c`（pgpack.f 的 C 版）把 `grfont.txt` 打包为 `src/font/grfont_data.c`（`const int16 buffer[27000]` + `const int32 index[3000]`），编入库——零运行时文件依赖，且天然解决原版 Fortran unformatted 的字节序问题；
 - **保留文件覆盖**：`PGPLOT_FONT` 环境变量仍有效，支持加载自定义 `grfont.dat`（自描述格式：magic + 计数 + 数组，自带字节序处理）；
 - 查找顺序保持原版语义：`PGPLOT_FONT` → `PGPLOT_DIR` → 编译期默认路径（`pgplot_config.h` 中 `PGPLOT_DEFAULT_DATA_DIR` = `CMAKE_INSTALL_FULL_LIBEXECDIR/pgplot`）；字体缺失**不致命**（原版行为：全部符号视为空白）。
 
