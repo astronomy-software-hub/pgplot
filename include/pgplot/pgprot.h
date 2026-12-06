@@ -148,6 +148,14 @@ void  pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                int *lchr, int chr_cap, const int *mode);
 void  xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
               int *lchr, int chr_cap, const int *mode);
+void  ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+              int *lchr, int chr_cap, const int *mode);
+void  gidriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+              int *lchr, int chr_cap, const int *mode);
+void  lxdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+              int *lchr, int chr_cap, const int *mode);
+void  cgdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+              int *lchr, int chr_cap, const int *mode);
 
 /* ---- sys layer ---- */
 void  gruser_(char *string, int *length, int maxlen);

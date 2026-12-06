@@ -155,6 +155,10 @@ set(PGPLOT_CORE_SOURCES
   drivers/sdl/sdldriv.c
   drivers/pdf/pdfdriv.c
   drivers/xw/xwdriv.c
+  drivers/ppm/ppdriv.c
+  drivers/gif/gidriv.c
+  drivers/latex/lxdriv.c
+  drivers/cgm/cgdriv.c
   drivers/registry.c
 )
 

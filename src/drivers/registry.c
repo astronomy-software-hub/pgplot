@@ -17,6 +17,14 @@ void pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
               int *lchr, int chr_cap, const int *mode);
 void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
              int *lchr, int chr_cap, const int *mode);
+void ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+             int *lchr, int chr_cap, const int *mode);
+void gidriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+             int *lchr, int chr_cap, const int *mode);
+void lxdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+             int *lchr, int chr_cap, const int *mode);
+void cgdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+             int *lchr, int chr_cap, const int *mode);
 #include "pgplot/driver.h"
 
 #include <stddef.h>
@@ -59,6 +67,26 @@ static const pg_driver xwserve_driver = {
     xwdriv_
 };
 
+static const pg_driver ppdriv_driver = {
+    { "PPM", "VPPM", NULL, NULL },
+    ppdriv_
+};
+
+static const pg_driver gidriv_driver = {
+    { "GIF", "VGIF", NULL, NULL },
+    gidriv_
+};
+
+static const pg_driver lxdriv_driver = {
+    { "LATEX", NULL, NULL, NULL },
+    lxdriv_
+};
+
+static const pg_driver cgdriv_driver = {
+    { "CGM", "CGMD", NULL, NULL },
+    cgdriv_
+};
+
 const pg_driver *const pg_driver_table[] = {
     &nudriv_driver,
     &psdriv_driver,
@@ -71,6 +99,13 @@ const pg_driver *const pg_driver_table[] = {
     &pdfdriv_driver,
     &xwdriv_driver,
     &xwserve_driver,
+    &ppdriv_driver,
+    &ppdriv_driver,
+    &gidriv_driver,
+    &gidriv_driver,
+    &lxdriv_driver,
+    &cgdriv_driver,
+    &cgdriv_driver,
 };
 
 const int pg_driver_count =

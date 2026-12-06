@@ -173,3 +173,12 @@
 - **注册表**：11 槽（NULL+PS×4+PNG×2+SDL+PDF+XWINDOW+XSERVE）
 - **修复**：默认文件名为空串（空格填充）时显示解析误当显示名 → 去空白后回退 DISPLAY
 - **验证**：真机 X11 —— /xw、/xwindow、/xserve 均可打开；默认挂起等待、HOLD=0 立即退出；CTest 3/3、pgmatch 双对照全绿
+
+## 2026-12-06 — 新增 /PPM、/GIF、/LATEX、/CGM 四个驱动
+
+- **PPM**（ppdriv.c，移植 ppdriv.f.in）：P6 真彩色，850×680（VPPM 纵向），85 ppi，PGPLOT_PPM_WIDTH/HEIGHT；'#' 页码替换；PIL 解码验证方向与像素位置与 SDL 帧缓冲一致
+- **GIF**（gidriv.c，移植 gidriv.f.in）：GIF87a + 自带 LZW（码表 4096、动态位宽、254 字节子块），850×680（VGIF 纵向），'#' 页码替换；PIL 解码 183 色复杂图像成功、多页命名验证
+- **LATEX**（lxdriv.c，移植 lxdriv.f）：`\unitlength 0.25pt` picture 环境，直线/水平垂直线/斜线 multiput/点；默认 pgplot.tex
+- **CGM**（cgdriv.c，原版 C 代码复制并适配接口）：CGM/CGMD 两变体（索引/直接颜色），默认 pgplot.cgm；`file` 识别为合法 Computer Graphics Metafile
+- **注册表**：18 槽（原 11 + PPM×2 + GIF×2 + LATEX + CGM×2）
+- **验证**：四格式文件生成且被 file/PIL 正确识别解析；GIF/PPM 方向与 SDL 参考一致；CTest 3/3、pgmatch 双对照全绿
