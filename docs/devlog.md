@@ -65,3 +65,9 @@
 
 - **产出**：pgcont/pgconx（EXTERNAL→C 函数指针回调）、pgcons/pgconb/pgconf（快照轮廓）、pgconl/pgcl/pgcp（标注回调）、pgcnsc/pgcn01（逐单元跟踪算法，FLAGS 3D 数组 VLA）；pggray/pgimag→grgray/grimg0~3（三路径分派：op26 像素/矩形填充/灰度笔划）、pgctab/pgwedg、pgpixl（矩形填充仿真）、pgqtxt（世界坐标包围盒）
 - **验证**：全部测试 3/3；demo1 分段 14/15 一致（仅 pgex13 的窄区间时间轴剩浮点精度微差）
+
+## 2026-12-06 — P5 批次 F：PNG 驱动移植
+
+- **产出**：pndriv.c（PNG 驱动完整移植：/PNG + /TPNG 双变体，850×680 默认，多设备+多页命名 _N 后缀，libpng 调色板 PNG 8-bit 输出）；注册表扩至 7 槽（NULL+PS×4+PNG×2）
+- **修复**：原版 C 源码中 get_default_dimensions 的字符串字面量 bug（`width_string="DEFAULT_WIDTH"` 应为数值默认值）；libpng 链接移至最终 shared/static 目标
+- **验证**：全测试 3/3、pgmatch 双对照全绿；demo1 分段 14/15 一致（仅 pgex13 窄区间时间轴浮点差 4.4%）

@@ -10,6 +10,9 @@
  *   7 HIDRIV  8 PSDRIV  ...      (NULL is slot 12 in the full build)
  * Until each driver is ported, only the NULL driver is registered. */
 #include "pgprot.h"
+
+void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+             int *lchr, int chr_cap, const int *mode);
 #include "pgplot/driver.h"
 
 #include <stddef.h>
@@ -26,12 +29,19 @@ static const pg_driver psdriv_driver = {
     psdriv_
 };
 
+static const pg_driver pndriv_driver = {
+    { "PNG", "TPNG", NULL, NULL },
+    pndriv_
+};
+
 const pg_driver *const pg_driver_table[] = {
     &nudriv_driver,
     &psdriv_driver,
     &psdriv_driver,
     &psdriv_driver,
     &psdriv_driver,
+    &pndriv_driver,
+    &pndriv_driver,
 };
 
 const int pg_driver_count =
