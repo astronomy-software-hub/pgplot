@@ -371,7 +371,7 @@ void  pgimag_(const float a[], const int *idim, const int *jdim,
               const float *a1, const float *a2, const float tr[]);
 void  pgctab_(const float l[], const float r[], const float g[],
               const float b[], const int *nc, const float *contr,
-              const float *bright, const float *colsta);
+              const float *bright);
 void  pgwedg_(const char *side, const float *disp, const float *width,
               const float *fg, const float *bg, const char *label,
               int side_len, int label_len);

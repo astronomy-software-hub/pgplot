@@ -99,16 +99,34 @@ static void pn_get_crep(pn_device *dev, int idx, pn_color_comp *r,
 
 static void pn_swap(int *a, int *b) { int t = *a; *a = *b; *b = t; }
 
+/* Bounds-checked pixel write (the original indexed the pixmap blindly,
+ * which overruns the buffer when the image or wedge extends past the
+ * device edge). */
+static void pn_set_pixel(pn_device *dev, int x, int y, pn_color_idx idx)
+{
+    if (x < 0 || x >= dev->w || y < 0 || y >= dev->h)
+        return;
+    dev->pixmap[y * dev->w + x] = idx;
+}
+
 static void pn_fill_rect(pn_device *dev, int x1, int y1, int x2, int y2,
                          pn_color_idx idx)
 {
-    int y, npix = x2 - x1 + 1;
+    int y;
     if (dev->error) return;
     if (x2 < x1 && y2 < y1) { pn_swap(&x1, &x2); pn_swap(&y1, &y2); }
     else if (y2 < y1) pn_swap(&y1, &y2);
-    else if (x2 < x1) { pn_swap(&x1, &x2); npix = x2 - x1 + 1; }
+    else if (x2 < x1) pn_swap(&x1, &x2);
+    /* Clamp to the pixmap. */
+    if (x1 < 0) x1 = 0;
+    if (x2 >= dev->w) x2 = dev->w - 1;
+    if (y1 < 0) y1 = 0;
+    if (y2 >= dev->h) y2 = dev->h - 1;
+    if (x1 > x2 || y1 > y2)
+        return;
     for (y = y1; y <= y2; y++)
-        memset(&dev->pixmap[y * dev->w + x1], idx, npix);
+        memset(&dev->pixmap[y * dev->w + x1], idx,
+               (size_t)(x2 - x1 + 1));
 }
 
 static void pn_draw_line(pn_device *dev, int x1, int y1, int x2, int y2,
@@ -126,14 +144,14 @@ static void pn_draw_line(pn_device *dev, int x1, int y1, int x2, int y2,
         rate = (x2 - x1) / (float)(y2 - y1);
         for (y = y1; y < y2; y++) {
             x = x1 + (int)((y - y1) * rate);
-            dev->pixmap[y * dev->w + x] = idx;
+            pn_set_pixel(dev, x, y, idx);
         }
     } else {
         if (x1 > x2) { pn_swap(&x1, &x2); pn_swap(&y1, &y2); }
         rate = (y2 - y1) / (float)(x2 - x1);
         for (x = x1; x < x2; x++) {
             y = y1 + (int)((x - x1) * rate);
-            dev->pixmap[y * dev->w + x] = idx;
+            pn_set_pixel(dev, x, y, idx);
         }
     }
 }
@@ -366,8 +384,8 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 
     case 13: /* Draw dot */
         if (!PN_DEV->error)
-            PN_DEV->pixmap[(int)rbuf[1] * PN_DEV->w + (int)rbuf[0]] =
-                PN_DEV->cindex;
+            pn_set_pixel(PN_DEV, (int)rbuf[0], (int)rbuf[1],
+                         PN_DEV->cindex);
         return;
 
     case 14: /* End picture */
@@ -397,9 +415,8 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 
     case 26: { /* Line of pixels */
         int x = (int)rbuf[0], y = (int)rbuf[1];
-        int base = PN_DEV->w * y + x;
         for (i = 0; i < *nbuf - 2; i++)
-            PN_DEV->pixmap[base + i] = (pn_color_idx)rbuf[i + 2];
+            pn_set_pixel(PN_DEV, x + i, y, (pn_color_idx)rbuf[i + 2]);
         return;
     }
 

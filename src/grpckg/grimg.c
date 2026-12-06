@@ -115,13 +115,14 @@ static void grimg1_(const float a[], const int *idim, const int *jdim,
             } else if (*mode == 1) {
                 iv = *minind +
                      nintf_((float)(*maxind - *minind) *
-                            logf(1.0f + sfac * (av - *a1) /
-                                 (*a2 - *a1)) / sfacl);
+                            logf(1.0f + sfac * fabsf((av - *a1) /
+                                 (*a2 - *a1))) / sfacl);
+            } else if (*mode == 2) {
+                iv = *minind +
+                     nintf_((float)(*maxind - *minind) *
+                            sqrtf(fabsf((av - *a1) / (*a2 - *a1))));
             } else {
-                av = (av - *a1) / (*a2 - *a1);
-                av = av > 0.0f ? av : 0.0f;
-                iv = nintf_((float)(*maxind - *minind) *
-                            powf(av, 0.5f) + *minind);
+                iv = *minind;
             }
             ii++;
             rbuf[ii + 1] = (float)iv;
@@ -147,7 +148,9 @@ static void grimg1_(const float a[], const int *idim, const int *jdim,
     (void)sfacl;
 }
 
-/* GRIMG2: pixel-by-pixel fill via rectangle primitives. */
+/* GRIMG2: images for devices without opcode-26 pixel-line support
+ * (capability 'P'): one opcode-26 call per screen row (port of
+ * src/grimg2.f). */
 static void grimg2_(const float a[], const int *idim, const int *jdim,
                     const int *i1, const int *i2, const int *j1,
                     const int *j2, const float *a1, const float *a2,
@@ -158,7 +161,7 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
     float den, av, sfac = 65000.0f, sfacl;
     float xxaa, xxbb, yyaa, yybb, xyaa, xybb, yxaa, yxbb;
     float xyaa_iy, yxaa_iy;
-    float buffer[1026];
+    float buffer[1027];      /* BUFFER(1..1026), 1-based in the original */
     char chr[1];
 
     ix1 = nintf_(GRXMIN(GRCIDE)) + 1;
@@ -181,12 +184,14 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
         xyaa_iy = xxaa - xyaa - xybb * (float)iy;
         yxaa_iy = yyaa + yybb * (float)iy - yxaa;
         npix = 0;
-        buffer[1] = (float)iy;
+        buffer[1] = (float)iy;              /* BUFFER(2) = IY */
         for (ix = ix1; ix <= ix2; ix++) {
             i = nintf_(xyaa_iy + xxbb * (float)ix);
-            if (i < *i1 || i > *i2) continue;
+            if (i < *i1 || i > *i2)
+                continue;
             j = nintf_(yxaa_iy - yxbb * (float)ix);
-            if (j < *j1 || j > *j2) continue;
+            if (j < *j1 || j > *j2)
+                continue;
             av = a[(j - 1) * *idim + (i - 1)];
             if (*a2 > *a1) {
                 av = av > *a2 ? *a2 : (av < *a1 ? *a1 : av);
@@ -199,41 +204,28 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
             } else if (*mode == 1) {
                 iv = *minind +
                      nintf_((float)(*maxind - *minind) *
-                            logf(1.0f + sfac * (av - *a1) /
-                                 (*a2 - *a1)) / sfacl);
+                            logf(1.0f + sfac * fabsf((av - *a1) /
+                                 (*a2 - *a1))) / sfacl);
+            } else if (*mode == 2) {
+                iv = *minind +
+                     nintf_((float)(*maxind - *minind) *
+                            sqrtf(fabsf((av - *a1) / (*a2 - *a1))));
             } else {
-                av = (av - *a1) / (*a2 - *a1);
-                av = av > 0.0f ? av : 0.0f;
-                iv = nintf_((float)(*maxind - *minind) *
-                            powf(av, 0.5f) + *minind);
+                iv = *minind;
             }
-            npix++;
-            if (npix == 1) {
-                buffer[2] = (float)ix;
-                buffer[3] = (float)iv;
-                npix = 2;
-            } else {
-                buffer[npix + 2] = (float)iv;
-                if (npix >= 1024) {
-                    buffer[0] = (float)npix;
-                    {
-                        int nb = npix + 1;
-                        int kk = 0; /* op24: rectangle */
-                        /* The original uses GRPXPS-like encoding;
-                         * for the C port, emit op26 pixel lines. */
-                        (void)nb; (void)kk;
-                        /* TODO: dispatch via grpxpo fallback */
-                    }
-                    npix = 0;
-                }
+            if (npix <= 1024) {
+                npix++;
+                if (npix == 1)
+                    buffer[0] = (float)ix;       /* BUFFER(1) = IX */
+                buffer[npix + 1] = (float)iv;    /* BUFFER(NPIX+2) */
             }
         }
         if (npix > 0) {
-            buffer[0] = (float)npix;
-            /* emit partial row */
+            int nb = npix + 2;
+            grexec_(&GRGTYP, (const int[]){26}, buffer, &nb, chr, &lchr,
+                    (int)sizeof(chr));
         }
     }
-    (void)sfacl;
 }
 
 /* GRIMG3: dump transfer function (grey-scale via line strokes). */

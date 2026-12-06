@@ -67,33 +67,80 @@ void pgimag_(const float a[], const int *idim, const int *jdim,
 
 /* ---- PGCTAB ---- */
 void pgctab_(const float l[], const float r[], const float g[],
-             const float b[], const int *nc, const float *contr,
-             const float *bright, const float *colsta)
+             const float b[], const int *nc, const float *contra,
+             const float *bright)
 {
-    int i;
-    float a1, a2, ri, gi, bi;
-    float xa[256], xb[256], ya[256], yb[256], c1, c2;
-    int ia1, ia2, ibfin;
-    (void)a1; (void)a2; (void)ri; (void)gi; (void)bi;
-    (void)xa; (void)xb; (void)ya; (void)yb; (void)c1; (void)c2;
-    (void)ia1; (void)ia2; (void)ibfin;
-    /* The original pgctab.f implements a lookup-table mapping using
-     * a piecewise-linear transfer function. For the C port, we set
-     * color representations directly for each control point. */
-    for (i = 1; i <= *nc; i++) {
-        float rr = r[i - 1], gg = g[i - 1], bb = b[i - 1];
-        /* Apply contrast and brightness */
-        rr = (rr - 0.5f) * *contr + *bright + 0.5f;
-        gg = (gg - 0.5f) * *contr + *bright + 0.5f;
-        bb = (bb - 0.5f) * *contr + *bright + 0.5f;
-        if (rr < 0.0f) rr = 0.0f;
-        if (rr > 1.0f) rr = 1.0f;
-        if (gg < 0.0f) gg = 0.0f;
-        if (gg > 1.0f) gg = 1.0f;
-        if (bb < 0.0f) bb = 0.0f;
-        if (bb > 1.0f) bb = 1.0f;
-        grscr_((const int[]){(int)(l[i - 1])}, &rr, &gg, &bb);
+    const float minctr = 1.0f / 256.0f;
+    int minind, maxind, ntotal, nspan;
+    int below, above, ci;
+    int forwrd;
+    float ca, cb, cifrac, span, level;
+    float ldiff, lfrac, red, green, blue;
+    float contra_ = *contra;
+
+    if (*nc == 0)
+        return;
+    pgqcir_(&minind, &maxind);
+    ntotal = maxind - minind + 1;
+    if (ntotal < 1 || minind < 0)
+        return;
+    if (fabsf(contra_) < minctr)
+        contra_ = contra_ >= 0.0f ? minctr : -minctr;
+    span = 1.0f / fabsf(contra_);
+    if (contra_ >= 0.0f) {
+        ca = 1.0f - *bright * (1.0f + span);
+        cb = ca + span;
+    } else {
+        ca = *bright * (1.0f + span);
+        cb = ca - span;
     }
+    nspan = (int)(span * (float)ntotal);
+    forwrd = ca <= cb;
+    below = *nc;
+    above = 1;
+    pgbbuf_();
+    for (ci = minind; ci <= maxind; ci++) {
+        cifrac = (float)(ci - minind) / (float)(maxind - minind);
+        if (nspan > 0) {
+            level = (cifrac - ca) / (cb - ca);
+        } else {
+            level = cifrac <= ca ? 0.0f : 1.0f;
+        }
+        if (forwrd) {
+            while (above <= *nc && l[above - 1] < level)
+                above++;
+            below = above - 1;
+        } else {
+            while (below >= 1 && l[below - 1] > level)
+                below--;
+            above = below + 1;
+        }
+        if (below < 1) {
+            level = 0.0f;
+            below = 1;
+            above = 1;
+        } else if (above > *nc) {
+            level = 1.0f;
+            below = *nc;
+            above = *nc;
+        }
+        ldiff = l[above - 1] - l[below - 1];
+        if (ldiff > minctr)
+            lfrac = (level - l[below - 1]) / ldiff;
+        else
+            lfrac = 0.0f;
+        red = r[below - 1] + (r[above - 1] - r[below - 1]) * lfrac;
+        green = g[below - 1] + (g[above - 1] - g[below - 1]) * lfrac;
+        blue = b[below - 1] + (b[above - 1] - b[below - 1]) * lfrac;
+        if (red < 0.0f) red = 0.0f;
+        if (red > 1.0f) red = 1.0f;
+        if (green < 0.0f) green = 0.0f;
+        if (green > 1.0f) green = 1.0f;
+        if (blue < 0.0f) blue = 0.0f;
+        if (blue > 1.0f) blue = 1.0f;
+        pgscr_(&ci, &red, &green, &blue);
+    }
+    pgebuf_();
 }
 
 /* ---- PGWEDG ---- */
@@ -101,73 +148,132 @@ void pgwedg_(const char *side, const float *disp, const float *width,
              const float *fg, const float *bg, const char *label,
              int side_len, int label_len)
 {
-    char call_lab[32];
-    int i, ci_save, itf, tl;
-    float wmid, wdum1, wdum2, wl1, wl2, blc, trc;
-    float xch, ych, xwid, wmin, wmax, d;
-    float xa[256], xb[256], ya[256], yb[256];
-    /* PGWEDG is complex; implement the essential color-bar drawing. */
-    (void)xa; (void)xb; (void)ya; (void)yb;
+    const int bot = 1, top = 2, lft = 3, rgt = 4;
+    const int wdgpix = 100;
+    const float txtfrc = 0.6f;
+    const float txtsep = 2.2f;
+    static const float tr[6] = { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+    float wdgarr[100];
+    float wxa, wxb, wya, wyb, xa, xb, ya, yb;
+    float vxa, vxb, vya, vyb;
+    float oldch, newch, ndcsiz;
+    int horiz, image;
+    int nside, i;
+    float wedwid, wdginc, vwidth, vdisp, xch, ych, labwid, fg1, bg1;
+    int tl;
 
     if (pgnoto_("PGWEDG", 6))
         return;
+
+    if (side[0] == 'B' || side[0] == 'b') {
+        nside = bot; horiz = 1;
+    } else if (side[0] == 'T' || side[0] == 't') {
+        nside = top; horiz = 1;
+    } else if (side[0] == 'L' || side[0] == 'l') {
+        nside = lft; horiz = 0;
+    } else if (side[0] == 'R' || side[0] == 'r') {
+        nside = rgt; horiz = 0;
+    } else {
+        grwarn_("Invalid \"SIDE\" argument in PGWEDG.", 33);
+        return;
+    }
+    if (side_len < 2) {
+        image = 0;
+    } else if (side[1] == 'I' || side[1] == 'i') {
+        image = 1;
+    } else if (side[1] == 'G' || side[1] == 'g') {
+        image = 0;
+    } else {
+        grwarn_("Invalid \"SIDE\" argument in PGWEDG.", 33);
+        return;
+    }
+
+    pgbbuf_();
+    pgqwin_(&wxa, &wxb, &wya, &wyb);
+    pgqvp_((const int[]){0}, &xa, &xb, &ya, &yb);
+    pgqch_(&oldch);
+    pgsch_((const float[]){1.0f});
+    pgqcs_((const int[]){0}, &xch, &ych);
+    ndcsiz = horiz ? ych : xch;
+    vwidth = *width * ndcsiz * oldch;
+    vdisp = *disp * ndcsiz * oldch;
     tl = grtrim_(label, label_len);
-    pgscsave_stub:
-    ci_save = 0;
-    pgqci_(&ci_save);
-    pgqitf_(&itf);
-    pgqch_(&xch);
+    labwid = txtsep;
+    if (tl > 0)
+        labwid += 1.0f;
+    newch = txtfrc * vwidth / (labwid * ndcsiz);
+    pgsch_(&newch);
+    wedwid = vwidth * (1.0f - txtfrc);
+    vxa = xa;
+    vxb = xb;
+    vya = ya;
+    vyb = yb;
+    if (nside == bot) {
+        vyb = ya - vdisp;
+        vya = vyb - wedwid;
+    } else if (nside == top) {
+        vya = yb + vdisp;
+        vyb = vya + wedwid;
+    } else if (nside == lft) {
+        vxb = xa - vdisp;
+        vxa = vxb - wedwid;
+    } else {
+        vxa = xb + vdisp;
+        vxb = vxa + wedwid;
+    }
+    pgsvp_(&vxa, &vxb, &vya, &vyb);
 
-    /* Determine orientation from SIDE */
-    {
-        char sd = ' ';
-        int k;
-        for (k = 0; k < side_len && k < (int)sizeof(call_lab); k++) {
-            if (side[k] != ' ') { sd = side[k] == 'N' ? 'N' : side[k]; break; }
-        }
-        /* Simplified: draw a horizontal color bar below the viewport */
-        (void)sd;
+    fg1 = *fg > *bg ? *fg : *bg;
+    bg1 = *fg < *bg ? *fg : *bg;
+    wdginc = (fg1 - bg1) / (float)(wdgpix - 1);
+    for (i = 1; i <= wdgpix; i++)
+        wdgarr[i - 1] = bg1 + (float)(i - 1) * wdginc;
+
+    if (horiz) {
+        pgswin_((const float[]){1.0f}, (const float[]){100.0f},
+                (const float[]){0.9f}, (const float[]){1.1f});
+        if (image)
+            pgimag_(wdgarr, (const int[]){100}, (const int[]){1},
+                    (const int[]){1}, (const int[]){100},
+                    (const int[]){1}, (const int[]){1}, fg, bg, tr);
+        else
+            pggray_(wdgarr, (const int[]){100}, (const int[]){1},
+                    (const int[]){1}, (const int[]){100},
+                    (const int[]){1}, (const int[]){1}, fg, bg, tr);
+        pgswin_(&bg1, &fg1, (const float[]){0.0f}, (const float[]){1.0f});
+    } else {
+        pgswin_((const float[]){0.9f}, (const float[]){1.1f},
+                (const float[]){1.0f}, (const float[]){100.0f});
+        if (image)
+            pgimag_(wdgarr, (const int[]){1}, (const int[]){100},
+                    (const int[]){1}, (const int[]){1},
+                    (const int[]){1}, (const int[]){100}, fg, bg, tr);
+        else
+            pggray_(wdgarr, (const int[]){1}, (const int[]){100},
+                    (const int[]){1}, (const int[]){1},
+                    (const int[]){1}, (const int[]){100}, fg, bg, tr);
+        pgswin_((const float[]){0.0f}, (const float[]){1.0f}, &bg1, &fg1);
     }
 
-    /* Draw the color wedge */
-    {
-        float nv = 16.0f;
-        float x1, x2, y1, y2;
-        pgqvp_((const int[]){0}, &x1, &x2, &y1, &y2);
-        wmid = *disp;
-        xwid = *width;
-        {
-            float xlo = x1 + (x2 - x1) * wmid;
-            float xhi = x1 + (x2 - x1) * (wmid + xwid);
-            float ylo = y1;
-            float yhi = y2;
-            int steps = (int)nv;
-            int i2;
-            for (i2 = 0; i2 < steps; i2++) {
-                float frac1 = (float)i2 / (float)steps;
-                float frac2 = (float)(i2 + 1) / (float)steps;
-                float va1 = *fg + (*bg - *fg) * frac1;
-                float va2 = *fg + (*bg - *fg) * frac2;
-                float rx1 = xlo + (xhi - xlo) * frac1;
-                float rx2 = xlo + (xhi - xlo) * frac2;
-                float pxx[4], pyy[4];
-                int npp = 4;
-                pxx[0] = rx1; pyy[0] = ylo;
-                pxx[1] = rx2; pyy[1] = ylo;
-                pxx[2] = rx2; pyy[2] = yhi;
-                pxx[3] = rx1; pyy[3] = yhi;
-                /* Map value to color index */
-                {
-                    float av = va1;
-                    int ci = 0;
-                    (void)av;
-                    pgqcir_(&wmin, &wmax);
-                    ci = wmin + (int)((wmax - wmin) * frac1);
-                    pgsci_(&ci);
-                }
-                grfa_(&npp, pxx, pyy);
-            }
-        }
-    }
-    pgsci_(&ci_save);
+    if (nside == bot)
+        pgbox_("BCNST", (const float[]){0.0f}, (const int[]){0},
+               "BC", (const float[]){0.0f}, (const int[]){0}, 5, 2);
+    else if (nside == top)
+        pgbox_("BCMST", (const float[]){0.0f}, (const int[]){0},
+               "BC", (const float[]){0.0f}, (const int[]){0}, 5, 2);
+    else if (nside == lft)
+        pgbox_("BC", (const float[]){0.0f}, (const int[]){0},
+               "BCNST", (const float[]){0.0f}, (const int[]){0}, 2, 5);
+    else
+        pgbox_("BC", (const float[]){0.0f}, (const int[]){0},
+               "BCMST", (const float[]){0.0f}, (const int[]){0}, 2, 5);
+
+    if (tl > 0)
+        pgmtxt_(side, &txtsep, (const float[]){1.0f},
+                (const float[]){1.0f}, label, side_len, tl);
+
+    pgsvp_(&xa, &xb, &ya, &yb);
+    pgswin_(&wxa, &wxb, &wya, &wyb);
+    pgsch_(&oldch);
+    pgebuf_();
 }
