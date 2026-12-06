@@ -1,74 +1,77 @@
-# PGPLOT（C99 重写版）
+# PGPLOT (C99 rewrite)
 
-PGPLOT 图形子程序库的 **纯 C99 重写**，API 与原版 [PGPLOT 5.2.2](https://astro.caltech.edu/~tjp/pgplot/)（基于 [pgplot-autotool](https://github.com/djerius/pgplot-autotool) 5.2.2-9）兼容：
+**English** | [中文](README.zh.md)
 
-- **C 接口**：110 个 `cpg*` 函数（`cpgplot.h`），签名与原版逐一致
-- **Fortran 接口**：导出 gfortran ABI 符号（`pgline_`、`grclip_` 等），现有 Fortran 程序**不改一行代码**即可链接
+A pure **C99 rewrite** of the PGPLOT graphics subroutine library, API-compatible with the original [PGPLOT 5.2.2](https://astro.caltech.edu/~tjp/pgplot/) (source baseline: [pgplot-autotool](https://github.com/djerius/pgplot-autotool) 5.2.2-9):
 
-不再需要 Fortran 编译器或 libgfortran 运行时。CMake 管理构建，Linux / macOS 原生支持。
+- **C API**: 110 `cpg*` functions (`cpgplot.h`), signatures identical to the original
+- **Fortran API**: exports gfortran-ABI symbols (`pgline_`, `grclip_`, ...), so existing Fortran programs link against the new library **without changing a single line**
 
-## 状态
+No Fortran compiler or libgfortran runtime is needed anymore. Built with CMake, native on Linux and macOS.
 
-核心重写已完成并通过验证：
+## Status
 
-| 验证项 | 结果 |
+The core rewrite is complete and verified:
+
+| Verification | Result |
 |---|---|
-| 原版 17 个 Fortran demo（pgdemo1~17）链接新库运行 | 全部通过 |
-| 驱动调用逐操作码计数对比（`PGPLOT_DEBUG`） | 17/17 与原版一致 |
-| PostScript / PNG 输出 golden 文件对比 | 逐字节一致（归一化日期行后） |
-| 单元测试（字符串语义 / 字体数据 / 双库对照） | CTest 3/3 |
+| All 17 original Fortran demos (pgdemo1~17) link and run against the new library | All pass |
+| Per-opcode driver call counts vs original (`PGPLOT_DEBUG`) | 17/17 identical |
+| PostScript / PNG golden file comparison | Byte-identical (after normalizing date lines) |
+| Unit tests (string semantics / font data / dual-library comparison) | CTest 3/3 |
 
-详见 [DESIGN.md](DESIGN.md)（架构与技术方案）与 [docs/devlog.md](docs/devlog.md)（开发日志）。
+See [DESIGN.md](DESIGN.md) (architecture and technical decisions) and [docs/devlog.md](docs/devlog.md) (development log).
 
-## 构建与安装
+## Build & install
 
-依赖：CMake ≥ 3.16、C99 编译器。可选：libpng（PNG 驱动）、SDL2（交互窗口）、X11。
+Requirements: CMake ≥ 3.16, a C99 compiler. Optional: libpng (PNG driver), SDL2 (interactive window).
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
-ctest --test-dir build          # 单元测试
+ctest --test-dir build          # unit tests
 cmake --install build --prefix /usr/local
 ```
 
-安装内容：
+Installed layout:
 
 ```
-include/pgplot/cpgplot.h       # C 接口头文件
-include/pgplot/driver.h        # 驱动协议头（用于编写自定义驱动）
-lib/libpgplot.so               # 全部符号：cpg* + pg*_ + gr*_ + 设备驱动
-lib/libpgplot.a                # 静态库
-lib/libcpgplot.so              # 兼容符号链接 → libpgplot.so（旧构建脚本 -lcpgplot 无需修改）
-libexec/pgplot/grfont.dat      # Hershey 字体数据
-libexec/pgplot/rgb.txt         # 颜色名数据库
+include/pgplot/cpgplot.h       # C API header
+include/pgplot/driver.h        # driver protocol header (for custom drivers)
+lib/libpgplot.so               # everything: cpg* + pg*_ + gr*_ + drivers
+lib/libpgplot.a                # static library
+lib/libcpgplot.so              # compatibility symlink -> libpgplot.so
+                               #   (old '-lcpgplot' build scripts keep working)
+libexec/pgplot/grfont.dat      # Hershey font data
+libexec/pgplot/rgb.txt         # colour-name database
 lib/pkgconfig/{pgplot,cpgplot}.pc
 ```
 
-CMake 选项（探测失败会自动关闭）：
+CMake options (auto-disabled when a dependency is not found):
 
-| 选项 | 默认 | 说明 |
+| Option | Default | Description |
 |---|---|---|
-| `PGPLOT_BUILD_SHARED` / `PGPLOT_BUILD_STATIC` | ON | 动态/静态库 |
-| `PGPLOT_FORTRAN_ABI` | ON | 导出 `pg*_`/`gr*_` Fortran ABI 符号 |
-| `PGPLOT_WITH_SDL` | ON | `/SDL` 交互窗口驱动（Linux+macOS，需 SDL2）|
-| `PGPLOT_WITH_PNG` | ON | `/PNG`、`/TPNG` 驱动（需 libpng）|
-| `PGPLOT_WITH_X11` | ON | X11 探测（为将来 X11 驱动保留）|
+| `PGPLOT_BUILD_SHARED` / `PGPLOT_BUILD_STATIC` | ON | shared / static library |
+| `PGPLOT_FORTRAN_ABI` | ON | export `pg*_`/`gr*_` Fortran ABI symbols |
+| `PGPLOT_WITH_SDL` | ON | `/SDL` interactive window driver (Linux+macOS, needs SDL2) |
+| `PGPLOT_WITH_PNG` | ON | `/PNG`, `/TPNG` drivers (needs libpng) |
+| `PGPLOT_WITH_X11` | ON | X11 detection (reserved for a future X11 driver) |
 
-## 使用
+## Usage
 
 ### C
 
 ```c
 #include <math.h>
-#include <cpgplot.h>          /* 或 <pgplot/cpgplot.h>，取决于 -I 路径 */
+#include <cpgplot.h>          /* or <pgplot/cpgplot.h>, depending on -I */
 
 int main(void)
 {
-    int id = cpgopen("/ps");              /* 打开设备；失败返回 ≤0 */
+    int id = cpgopen("/ps");              /* open device; <=0 on failure */
     if (id <= 0) return 1;
 
     cpgenv(0.0f, 10.0f, -1.0f, 1.0f, 0, 0);
-    cpglab("x", "sin(x)", "示例");
+    cpglab("x", "sin(x)", "Example");
     float x[100], y[100];
     for (int i = 0; i < 100; i++) {
         x[i] = 0.1f * i;
@@ -80,21 +83,19 @@ int main(void)
 }
 ```
 
-编译：
-
 ```bash
 cc demo.c -o demo $(pkg-config --cflags --libs cpgplot) -lm
-# 或：-I<prefix>/include/pgplot -lpgplot
+# or: -I<prefix>/include/pgplot -lpgplot
 ```
 
-### Fortran（既有程序无需修改）
+### Fortran (existing programs unchanged)
 
 ```fortran
       PROGRAM DEMO
       CALL PGOPEN('/ps')
       CALL PGENV(0.0, 10.0, -1.0, 1.0, 0, 0)
       CALL PGLAB('x', 'sin(x)', 'Example')
-      CALL PGLINE(0, X, Y)      ! 数组略
+      CALL PGLINE(N, X, Y)
       CALL PGCLOS
       END
 ```
@@ -103,41 +104,42 @@ cc demo.c -o demo $(pkg-config --cflags --libs cpgplot) -lm
 gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 ```
 
-## 设备列表
+## Devices
 
-| 设备 | 类型 | 说明 |
+| Device | Type | Notes |
 |---|---|---|
-| `/NULL` | 无输出 | 测试/抑制输出（`PGPLOT_DEBUG` 可打印驱动调用计数）|
-| `/PS` `/VPS` `/CPS` `/VCPS` | PostScript | 横/纵向 × 单色/彩色，默认 `pgplot.ps` |
-| `/PNG` `/TPNG` | PNG | 调色板 PNG，默认 `pgplot.png`（`/TPNG` 透明背景）；多页自动编号 `_N` |
-| `/SDL` | 交互窗口 | SDL2，Linux/macOS 同一份代码（macOS 无需 XQuartz）|
+| `/NULL` | no output | testing / suppress output (`PGPLOT_DEBUG` prints driver call counts) |
+| `/PS` `/VPS` `/CPS` `/VCPS` | PostScript | landscape/portrait × mono/colour, default file `pgplot.ps` |
+| `/PNG` `/TPNG` | PNG | paletted PNG, default `pgplot.png` (`/TPNG` transparent); multi-page files are numbered `_N` |
+| `/SDL` | interactive window | SDL2, one code path for Linux/macOS (no XQuartz needed on macOS) |
 
-环境变量与原版一致：`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等；`PGOPEN('?')` 交互选择设备。
+Environment variables match the original: `PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, etc. `PGOPEN('?')` prompts for a device.
 
-## 目录结构
+## Repository layout
 
 ```
 src/
-├── pg/            # 141 个 pg*.c 公开 API（1:1 对应原版 pg*.f）
-├── grpckg/        # 98 个 gr*.c 内部层（状态/裁剪/文本/图像引擎）
-├── cpg/           # 110 个 cpg* C 绑定薄包装
-├── drivers/       # null / ps / png / sdl + registry.c 驱动注册表
-├── font/          # 字体加载 + pgpack 打包工具 + Hershey 源数据
-├── sys/           # 系统层（日期/用户名/终端）
-├── pgstate.c      # 全局状态（原 COMMON 块）
-├── pgstr.c        # Fortran CHARACTER 语义辅助
-└── pgsys.c        # GRGENV/GRWARN/GRGFIL 等系统接口
-include/pgplot/    # 公共头（cpgplot.h、driver.h）+ 内部头
-tests/             # 单元测试 + 新库/原版双库对照测试
-fonts/data 已内嵌：grfont.dat 在构建期由 grfont.txt 生成并编入库
+├── pg/            # 141 pg*.c public API routines (1:1 with original pg*.f)
+├── grpckg/        # 98 gr*.c internal routines (state/clip/text/image engine)
+├── cpg/           # 110 cpg* C binding wrappers
+├── drivers/       # null / ps / png / sdl + registry.c driver table
+├── font/          # font loader + pgpack tool + Hershey source data
+├── sys/           # system layer (date/user name/terminal)
+├── pgstate.c      # global state (former COMMON blocks)
+├── pgstr.c        # Fortran CHARACTER semantics helpers
+└── pgsys.c        # GRGENV/GRWARN/GRGFIL system interface
+include/pgplot/    # public headers (cpgplot.h, driver.h) + internal headers
+tests/             # unit tests + new-vs-original dual-library comparison
 ```
 
-## 参考
+`grfont.dat` is generated at build time from `grfont.txt` and compiled into the library.
 
-- 原版 PGPLOT：<https://astro.caltech.edu/~tjp/pgplot/>
-- autotools 移植版（本项目的源码基线）：<https://github.com/djerius/pgplot-autotool>
-- 另一个 C 重写实现（面向 OpenGL 的现代接口）：<https://github.com/danieljprice/giza/>
+## References
 
-## 许可证
+- Original PGPLOT: <https://astro.caltech.edu/~tjp/pgplot/>
+- autotools port (source baseline of this project): <https://github.com/djerius/pgplot-autotool>
+- Another C reimplementation (modern OpenGL interface): <https://github.com/danieljprice/giza/>
 
-沿用 PGPLOT 原许可条款：免费用于非商业用途，保留 Tim Pearson 及贡献者版权声明。
+## License
+
+Follows the original PGPLOT license: free for non-commercial use, retaining the copyright notices of Tim Pearson and contributors.
