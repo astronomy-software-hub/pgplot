@@ -106,3 +106,11 @@
 - **补充例程**：pgaxis（轴绘制，复用 pgaxlg_ 逻辑）、pgetxt（文本擦除 → gretxt_）
 - **验证**：C 测试程序 cpgtest.c 链接 libcpgplot + libpgplot 运行成功
 - **原版 bug 修正**：cpgconl 的 c 参数需传地址（&c）而非值
+
+## 2026-12-06 — P8 收尾验证 ✅
+
+- **安装验证**：cmake --install 正确安装所有产物（2 头文件 + 2 库 + 2 数据文件 + 2 pkg-config 文件）；符号链接完整（.so → .so.0 → .so.5.2.2）
+- **pkg-config**：pgplot.pc 和 cpgplot.pc 正确生成，`pkg-config --cflags --libs` 输出正确
+- **安装后链接测试**：C 程序从安装目录链接并运行成功
+- **符号审计**：110 pg* 导出 ✓，110 cpg* 包装 ✓，217 总导出符号（含 gr* 内部层）
+- **库布局**：libpgplot.so（核心 + 驱动）+ libcpgplot.so（C 绑定）+ libpgplot.a（静态）
