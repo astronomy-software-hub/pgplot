@@ -5,3 +5,9 @@ build
 pgplot.ps
 pgplot.png
 pgplot.pdf
+pgplot.tex
+
+# LaTeX intermediate/output files
+*.log
+*.aux
+*.pdf

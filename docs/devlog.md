@@ -195,3 +195,11 @@
 - **回归覆盖**：tests/test_pg.c 增加 PGCONT 段（11×11 双高斯、两个正 level）；pgmatch 双库调用计数一致
 - **验证**：example_contour 的 NULL 驱动计数与原版逐项一致（line 1249 / set LS 42 / set LW 3 / set CI 1 …；修复前 line 8085 vs 参考 15463）；PNG 渲染形状与参考一致；CTest 3/3、pgmatch 全绿
 - **遗留**：pgdemo3 聚合计数仍有约 0.3% 差异（line 15415 vs 15463、polygon 19245 vs 19265），集中在 PGCONF/PGCONB/PGCONL 等路径，留后续核对
+
+## 2026-12-06 — LaTeX 示例文档（examples/latex）
+
+- **产出**：examples/latex/demo.tex：article + geometry margin=1in，figure 中 `\input{pgplot.tex}` 嵌入 /LATEX 驱动输出；picture 自带 `\unitlength 0.25pt`、1728×1728 unit = 432pt = 6in 见方，1in 边距下 A4/letter 版心均能容纳，无需缩放（更窄版面可用 graphicx `\resizebox`）
+- **流程**：`../../build/examples/example_contour pgplot.tex/latex` 生成图片，`pdflatex demo.tex` 编译；examples/latex/README.md 与 examples/README.md 补充说明
+- **验证**：单页 PDF，无 overfull/underfull 警告；pdftoppm 渲染确认坐标轴、标签、等值线完整；生成文件 1901 行、1649 个 multiput
+- **.gitignore**：忽略 pgplot.tex 及 *.aux / *.log / *.pdf 构建产物
+- **备注**：该示例暴露的 PGCONT 闭合等值线问题已在前一提交修复

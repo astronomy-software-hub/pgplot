@@ -35,6 +35,18 @@ cd build/examples        # after cmake --build build
 ./example_window /sdl        # interactive: click to place markers, X quits
 ```
 
+## LaTeX output (`latex/`)
+
+`latex/demo.tex` is a compilable document that embeds the `picture`
+environment written by the `/latex` driver (details in
+[latex/README.md](latex/README.md)):
+
+```bash
+cd latex
+../../build/examples/example_contour pgplot.tex/latex
+pdflatex demo.tex
+```
+
 For Fortran compilation outside CMake:
 
 ```bash
