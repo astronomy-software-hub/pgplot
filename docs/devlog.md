@@ -47,3 +47,9 @@
 - **里程碑**：原版 Fortran pgdemo1.f 用 gfortran 链接新 C 库**完整运行**（exit 0），PGPLOT_DEBUG 驱动调用计数与原版接近
 - **待隔离差异**（下一批次）：op12 line 19342 vs 16813、op19 126 差、op24 差 1、qdev 槽位数类
 - **教训**：PGTBX7 的字段格式化（I2/I6 定宽+空格填充+反斜杠转义上标）需逐字符复刻 Fortran 内部 WRITE 语义
+
+## 2026-12-06 — P5 批次 C：pgrnd 下标错位修复（demo 分段验证体系建立）
+
+- **修复**：pgrnd_ 返回 `nice[i]` 误用 Fortran 1 基索引访问 0 基 C 数组（1.21 舍入到 5 而非 2）——pgbox 刻度间隔全错、标签数量/数值随之全错。**教训：Fortran→C 移植中 `ARRAY(I)` 一律要写成 `array[i-1]`，含循环体外的函数返回**
+- **验证体系**：建立 demo1 分段二分工具 /tmp/bisect（提取 pgex1~15 独立驱动，双库计数对比）。修复后：pgex1/7/9 完全一致，pgex13 仅剩时间轴标注细节（78 行差，需下一批隔离 PGTBX4/7）
+- **demo 门现状**：pgdemo1 全量计数差异从 4 类缩到 1 类（pgex13 时间轴）

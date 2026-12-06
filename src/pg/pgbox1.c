@@ -30,7 +30,7 @@ float pgrnd_(const float *x, int *nsub)
     *nsub = 5;
     if (i == 1)
         *nsub = 2;
-    return (*x < 0.0f ? -1.0f : 1.0f) * pwr * nice[i];
+    return (*x < 0.0f ? -1.0f : 1.0f) * pwr * nice[i - 1];
 }
 
 void pgbox1_(const float *xa, const float *xb, const float *xd,
