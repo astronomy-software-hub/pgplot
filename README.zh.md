@@ -111,9 +111,10 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/NULL` | 无输出 | 测试/抑制输出（`PGPLOT_DEBUG` 可打印驱动调用计数）|
 | `/PS` `/VPS` `/CPS` `/VCPS` | PostScript | 横/纵向 × 单色/彩色，默认 `pgplot.ps` |
 | `/PNG` `/TPNG` | PNG | 调色板 PNG，默认 `pgplot.png`（`/TPNG` 透明背景）；多页自动编号 `_N` |
+| `/PDF` | PDF | 原生矢量 PDF（PDF 1.4），默认 `pgplot.pdf`；多页输出合并为一个 PDF；本重写版新增 |
 | `/SDL` | 交互窗口 | SDL2，Linux/macOS 同一份代码（macOS 无需 XQuartz）|
 
-环境变量与原版一致：`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等；`PGOPEN('?')` 交互选择设备。
+环境变量与原版一致（`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等）；PDF 驱动新增 `PGPLOT_PDF_WIDTH/HEIGHT`；`PGOPEN('?')` 交互选择设备。
 
 ## 目录结构
 

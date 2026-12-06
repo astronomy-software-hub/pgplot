@@ -111,9 +111,10 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/NULL` | no output | testing / suppress output (`PGPLOT_DEBUG` prints driver call counts) |
 | `/PS` `/VPS` `/CPS` `/VCPS` | PostScript | landscape/portrait × mono/colour, default file `pgplot.ps` |
 | `/PNG` `/TPNG` | PNG | paletted PNG, default `pgplot.png` (`/TPNG` transparent); multi-page files are numbered `_N` |
+| `/PDF` | PDF | native vector PDF (PDF 1.4), default file `pgplot.pdf`; multi-page plots go into one PDF; new in this rewrite |
 | `/SDL` | interactive window | SDL2, one code path for Linux/macOS (no XQuartz needed on macOS) |
 
-Environment variables match the original: `PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, etc. `PGOPEN('?')` prompts for a device.
+Environment variables match the original (`PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, ...); the PDF driver adds `PGPLOT_PDF_WIDTH/HEIGHT`. `PGOPEN('?')` prompts for a device.
 
 ## Repository layout
 

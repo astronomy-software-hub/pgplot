@@ -2,7 +2,7 @@
 
 Runnable examples for both APIs. Each program takes the device name as
 its first argument; the default is `/ps` (writes `pgplot.ps` in the
-current directory). Other useful devices: `/png`, `/sdl`, `/null`.
+current directory). Other useful devices: `/png`, `/pdf`, `/sdl`, `/null`.
 
 Build with the rest of the project (`PGPLOT_BUILD_EXAMPLES=ON`, the
 default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.
@@ -30,6 +30,7 @@ default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.
 cd build/examples        # after cmake --build build
 ./example_line_plot /ps      # -> pgplot.ps
 ./example_line_plot /png     # -> pgplot.png
+./example_line_plot /pdf     # -> pgplot.pdf
 ./example_line_plot /null    # runs without output (smoke test)
 ./example_window /sdl        # interactive: click to place markers, X quits
 ```

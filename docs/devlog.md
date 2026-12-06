@@ -146,3 +146,10 @@
 - **原因**：示例先调用 cpgenv，而 cpghist(pgflag=0) 内部又会调 cpgenv（换页），第一页（仅坐标框）被提前写出——这是 PGPLOT 的正确多页行为，属于示例写法问题
 - **修复**：示例改为先调 cpghist（由其内部 pgenv 建坐标系），再画误差棒与标注；输出恢复单张图片
 - **备忘**：PGHIST/PGHIST 类调用 cpgenv 的例程（pgflag 为偶数时）不要再在其前面调 cpgenv
+
+## 2026-12-06 — 新增 /PDF 原生矢量 PDF 驱动
+
+- **产出**：src/drivers/pdf/pdfdriv.c（PDF 1.4 直接生成，无外部依赖）：线条/点/矩形填充/多边形填充/颜色/线宽矢量操作；图像经 opcode-26 累积为内联图像（ASCIIHex RGB），PS image 矩阵求逆定位单位方块、行序反转避免负缩放；多页每 begin-picture 一页，单个 PDF 文件（catalog+pages+xref 关闭时写入）；`-` 输出 stdout；环境变量 PGPLOT_PDF_WIDTH/HEIGHT（默认 10500×7800 毫英寸，11×8.5 英寸横向页）；注册表扩至 9 槽
+- **发现并修复（写 PDF 时暴露）**：grimg1 的像素块写入 1 基越位（`rbuf[ii+1]` 应为 `rbuf[ii]`）导致**所有图像的每个 20 像素块错位一格**（对角伪影）——**PS 驱动的图像输出同样受影响**；grimg2 的 XXAA/XXBB 误用 pa[4] 应为 pa[5]，导致 PNG 图像空白
+- **验证**：Ghostscript/pdftoppm 渲染确认（无伪影、方向正确）；全部示例 PDF + 多页 + stdout 的 xref/对象偏移一校验通过；CTest 3/3、pgmatch 双对照全绿；示例图像在 PS/PNG/PDF 三设备一致
+- **教训**：Fortran 1 基索引移植必须逐处核对（`RBUF(II+1)` → `rbuf[ii]`）；PostScript image 矩阵方向是 user→image（ImageMatrix 定义），驱动提供的即为逆映射
