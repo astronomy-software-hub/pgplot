@@ -7,6 +7,7 @@
  * Uses only the Fortran ABI (gfortran convention: reference args,
  * trailing hidden string lengths), so the same binary source works
  * against both libraries. */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -73,6 +74,9 @@ extern void  pgpoly_(const int *, const float *, const float *);
 extern void  pghtch_(const int *, const float *, const float *, const float *);
 extern void  pgrect_(const float *, const float *, const float *, const float *);
 extern void  pgeras_(void);
+extern void  pgcont_(const float *, const int *, const int *,
+                     const int *, const int *, const int *, const int *,
+                     const float *, const int *, const float *);
 
 static void pstr(const char *key, const char *buf, int len)
 {
@@ -231,6 +235,27 @@ int main(int argc, char **argv)
         pgrect_((const float[]){2.0f}, (const float[]){9.0f},
                 (const float[]){3.0f}, (const float[]){7.0f});
         pgpt1_((const float[]){5.0f}, (const float[]){5.0f}, &sym);
+    }
+
+    /* ---- contour (PGCONT): closed rings and edge-crossing lines ---- */
+    {
+        float z[11 * 11];
+        float c[2] = { 0.25f, 0.50f };
+        float tr[6] = { 1.0f, 0.8f, 0.0f, 1.0f, 0.0f, 0.8f };
+        int idim = 11, jdim = 11, i1 = 1, i2 = 11, j1 = 1, j2 = 11;
+        int nc = 2, ii, jj;
+        for (jj = 1; jj <= jdim; jj++) {
+            for (ii = 1; ii <= idim; ii++) {
+                float x = (float)(ii - 1) / 10.0f;
+                float y = (float)(jj - 1) / 10.0f;
+                z[(jj - 1) * idim + (ii - 1)] =
+                    expf(-((x - 0.35f) * (x - 0.35f) +
+                           (y - 0.60f) * (y - 0.60f)) / 0.02f) +
+                    0.7f * expf(-((x - 0.70f) * (x - 0.70f) +
+                                  (y - 0.35f) * (y - 0.35f)) / 0.03f);
+            }
+        }
+        pgcont_(z, &idim, &jdim, &i1, &i2, &j1, &j2, c, &nc, tr);
     }
 
     /* ---- buffering (no observable state, but exercises paths) ---- */

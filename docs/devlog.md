@@ -182,3 +182,16 @@
 - **CGM**（cgdriv.c，原版 C 代码复制并适配接口）：CGM/CGMD 两变体（索引/直接颜色），默认 pgplot.cgm；`file` 识别为合法 Computer Graphics Metafile
 - **注册表**：18 槽（原 11 + PPM×2 + GIF×2 + LATEX + CGM×2）
 - **验证**：四格式文件生成且被 file/PIL 正确识别解析；GIF/PPM 方向与 SDL 参考一致；CTest 3/3、pgmatch 双对照全绿
+
+## 2026-12-06 — 修复 PGCONT/PGCONX 闭合等值线丢失
+
+- **问题**：cpgcont 在 /PNG、/LATEX 等设备上只画出坐标框，闭合等值线（如两个高斯的同心环）全部缺失，只有与数组边界相交的开放等值线出现
+- **根因**：src/pg/pgcont.c 的 pgcnsc_ 相对原版 pgcnsc.f 有四处移植错误：
+  1. flags 初始化下标 `i-ia`/`j-ja` 漏了 +1，写入用 0 基而 pgcn01_ 按 1 基读取，轨迹整体错位
+  2. 顶部边扫描比较反向（应为 Z(I+1,J) > Z(I,J)）
+  3. 左边扫描起点、flag 与比较方向均错（应为 J=JB-1..JA、第二个 flag、Z(I,J+1) > Z(I,J)）
+  4. **缺失内部闭合等值线扫描**（原版 DO 40/DO 30），闭合环完全没有入口
+- **修复**：按原版 Fortran 逐行重写 pgcnsc_ 的初始化、四条边扫描与内部扫描
+- **回归覆盖**：tests/test_pg.c 增加 PGCONT 段（11×11 双高斯、两个正 level）；pgmatch 双库调用计数一致
+- **验证**：example_contour 的 NULL 驱动计数与原版逐项一致（line 1249 / set LS 42 / set LW 3 / set CI 1 …；修复前 line 8085 vs 参考 15463）；PNG 渲染形状与参考一致；CTest 3/3、pgmatch 全绿
+- **遗留**：pgdemo3 聚合计数仍有约 0.3% 差异（line 15415 vs 15463、polygon 19245 vs 19265），集中在 PGCONF/PGCONB/PGCONL 等路径，留后续核对

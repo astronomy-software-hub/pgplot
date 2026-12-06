@@ -5,10 +5,17 @@
 #include "pgstate.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define PG_MAXEMX 256
 #define PG_MAXEMY 256
+
+/* PGCN01 traversal directions. */
+#define CN_UP    1
+#define CN_DOWN  2
+#define CN_LEFT  3
+#define CN_RIGHT 4
 
 /* EXTERNAL callback type: SUBROUTINE PLOT(K, X, Y, Z) */
 typedef void (*pg_plot_fn)(const int *k, const float *x, const float *y,
@@ -122,7 +129,7 @@ static void pgcnsc_(const float z[], const int *mx, const int *my,
                     const int *jb, const float *z0, pg_plot_fn plot)
 {
     static int flags[PG_MAXEMY][PG_MAXEMX][2];
-    int i, j, ii, jj, dir;
+    int i, j, ii, jj;
 
     if (*ib - *ia + 1 > PG_MAXEMX || *jb - *ja + 1 > PG_MAXEMY) {
         grwarn_("PGCNSC - array index range exceeds"
@@ -131,9 +138,9 @@ static void pgcnsc_(const float z[], const int *mx, const int *my,
     }
     memset(flags, 0, sizeof(flags));
     for (i = *ia; i <= *ib; i++) {
-        ii = i - *ia;
+        ii = 1 + i - *ia;
         for (j = *ja; j <= *jb; j++) {
-            jj = j - *ja;
+            jj = 1 + j - *ja;
             float z1 = z[(j - 1) * *mx + (i - 1)];
             if (i < *ib) {
                 float z2 = z[(j - 1) * *mx + i];
@@ -177,7 +184,7 @@ static void pgcnsc_(const float z[], const int *mx, const int *my,
     for (i = *ib - 1; i >= *ia; i--) {
         ii = i - *ia + 1;
         if (flags[jj][ii][0] &&
-            z[(j - 1) * *mx + (i - 1)] > z[(j - 1) * *mx + i]) {
+            z[(j - 1) * *mx + i] > z[(j - 1) * *mx + (i - 1)]) {
             const int down = 2;
             pgcn01_(z, mx, my, ia, ib, ja, jb, z0, plot,
                     flags, &i, &j, &down);
@@ -186,36 +193,45 @@ static void pgcnsc_(const float z[], const int *mx, const int *my,
     /* scan left edge top-to-bottom */
     i = *ia;
     ii = i - *ia + 1;
-    for (j = *jb; j >= *ja + 1; j--) {
+    for (j = *jb - 1; j >= *ja; j--) {
         jj = j - *ja + 1;
-        if (flags[jj][ii][0] &&
-            z[(j - 1) * *mx + (i - 1)] > z[(j - 2) * *mx + (i - 1)]) {
+        if (flags[jj][ii][1] &&
+            z[j * *mx + (i - 1)] > z[(j - 1) * *mx + (i - 1)]) {
             const int right = 4;
             pgcn01_(z, mx, my, ia, ib, ja, jb, z0, plot,
                     flags, &i, &j, &right);
         }
     }
+    /* scan the interior; every crossing found here belongs to a
+     * closed contour (all unclosed ones were consumed above). */
+    for (i = *ia + 1; i <= *ib - 1; i++) {
+        ii = i - *ia + 1;
+        for (j = *ja + 1; j <= *jb - 1; j++) {
+            jj = j - *ja + 1;
+            if (flags[jj][ii][0]) {
+                int dir = CN_UP;
+                if (z[(j - 1) * *mx + i] >
+                    z[(j - 1) * *mx + (i - 1)])
+                    dir = CN_DOWN;
+                pgcn01_(z, mx, my, ia, ib, ja, jb, z0, plot,
+                        flags, &i, &j, &dir);
+            }
+        }
+    }
 }
 
 /* ---- PGCN01: trace a single contour ---- */
-#define CN_UP    1
-#define CN_DOWN  2
-#define CN_LEFT  3
-#define CN_RIGHT 4
-
 static void pgcn01_(const float z[], const int *mx, const int *my,
                     const int *ia, const int *ib, const int *ja,
                     const int *jb, const float *z0, pg_plot_fn plot,
                     int (*flags)[PG_MAXEMX][2], const int *is,
                     const int *js, const int *sdir)
 {
-    const int maxemx = 100;
     int i = *is, j = *js, dir = *sdir;
     int ii, jj;
     float x, y, startx, starty;
     int kk = 0; /* callback arg */
     float zz = *z0;
-    const float *zp;
 
     /* PLOT(0, X, Y, Z0) -- initial move */
     ii = 1 + i - *ia;
