@@ -34,6 +34,11 @@ static const pg_driver pndriv_driver = {
     pndriv_
 };
 
+static const pg_driver sdldriv_driver = {
+    { "SDL", NULL, NULL, NULL },
+    sdldriv_
+};
+
 const pg_driver *const pg_driver_table[] = {
     &nudriv_driver,
     &psdriv_driver,
@@ -42,6 +47,7 @@ const pg_driver *const pg_driver_table[] = {
     &psdriv_driver,
     &pndriv_driver,
     &pndriv_driver,
+    &sdldriv_driver,
 };
 
 const int pg_driver_count =

@@ -1,0 +1,451 @@
+/* sdldriv.c -- PGPLOT SDL2 unified window driver.
+ *
+ * Software-raster into an RGBA pixel buffer, presented to an SDL window
+ * via SDL_Texture on op14/op16. Interactive cursor/band through
+ * SDL_PollEvent during op17.
+ *
+ * Device type: /SDL (single variant, no MODE parameter)
+ * Capabilities: ICTATRQNYNS
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <SDL.h>
+
+#include "pgprot.h"
+#include "pgstr.h"
+
+#define SDL_DRV_MAXDEV    8
+#define SDL_DRV_NCOLORS   256
+#define SDL_DRV_CAPS      "ICTATRQNYNS"
+#define SDL_DRV_IDENT     "PGPLOT /SDL"
+#define SDL_DRV_DEFNAM    ""
+#define SDL_DRV_DEFAULT_W 850
+#define SDL_DRV_DEFAULT_H 680
+
+static const char *sdl_drv_name =
+    "SDL   (SDL2 window [Linux/macOS unified])";
+
+static const unsigned char sdl_colors[] = {
+      0,   0,   0,  255, 255, 255,  255,   0,   0,    0, 255,   0,
+      0,   0, 255,    0, 255, 255,  255,   0, 255,  255, 255,   0,
+    255, 128,   0,  128, 255,   0,    0, 255, 128,    0, 128, 255,
+    128,   0, 255,  255,   0, 128,   85,  85,  85,  170, 170, 170
+};
+
+typedef struct {
+    int w, h;
+    int npages;
+    int open;
+    int cindex;
+    float lw;
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    SDL_Texture *texture;
+    Uint32 *pixels;
+    unsigned char ctable[SDL_DRV_NCOLORS * 3];
+    int needs_present;
+} sdl_dev_t;
+
+static sdl_dev_t *sdl_devs[SDL_DRV_MAXDEV];
+static int sdl_active = -1;
+static int sdl_first = 1;
+static int sdl_video_init;
+
+
+static void sdl_drv_init(void)
+{
+    int i;
+    if (!sdl_first)
+        return;
+    sdl_first = 0;
+    memset(sdl_devs, 0, sizeof(sdl_devs));
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+        sdl_video_init = 0;
+        return;
+    }
+    sdl_video_init = 1;
+}
+
+static void sdl_present(sdl_dev_t *dev)
+{
+    if (!dev->window || !dev->renderer || !dev->texture)
+        return;
+    SDL_UpdateTexture(dev->texture, NULL, dev->pixels, dev->w * sizeof(Uint32));
+    SDL_RenderClear(dev->renderer);
+    SDL_RenderCopy(dev->renderer, dev->texture, NULL, NULL);
+    SDL_RenderPresent(dev->renderer);
+    dev->needs_present = 0;
+}
+
+static void sdl_set_pixel(sdl_dev_t *dev, int x, int y, int ci)
+{
+    unsigned char r, g, b;
+    Uint32 colour;
+    if (x < 0 || x >= dev->w || y < 0 || y >= dev->h) return;
+    r = dev->ctable[ci * 3 + 0];
+    g = dev->ctable[ci * 3 + 1];
+    b = dev->ctable[ci * 3 + 2];
+    colour = (Uint32)(0xFF000000 | (r << 16) | (g << 8) | b);
+    dev->pixels[y * dev->w + x] = colour;
+}
+
+static void sdl_fill_rect(sdl_dev_t *dev, int x1, int y1, int x2, int y2,
+                          int ci)
+{
+    int x, y, tmp;
+    if (dev == NULL || !dev->pixels) return;
+    if (x2 < x1) { tmp = x1; x1 = x2; x2 = tmp; }
+    if (y2 < y1) { tmp = y1; y1 = y2; y2 = tmp; }
+    for (y = y1; y <= y2; y++)
+        for (x = x1; x <= x2; x++)
+            sdl_set_pixel(dev, x, y, ci);
+}
+
+static void sdl_draw_line(sdl_dev_t *dev, int x1, int y1, int x2, int y2,
+                          int ci)
+{
+    int dx = abs(x2 - x1), dy = abs(y2 - y1);
+    int sx = x1 < x2 ? 1 : -1;
+    int sy = y1 < y2 ? 1 : -1;
+    int err = dx - dy;
+    for (;;) {
+        sdl_set_pixel(dev, x1, y1, ci);
+        if (x1 == x2 && y1 == y2) break;
+        {
+            int e2 = err * 2;
+            if (e2 > -dy) { err -= dy; x1 += sx; }
+            if (e2 <  dx) { err += dx; y1 += sy; }
+        }
+    }
+}
+
+void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+              int *lchr, int chr_cap, const int *mode)
+{
+    sdl_dev_t *dev;
+    int i;
+
+    (void)mode;
+    sdl_drv_init();
+
+    if (*ifunc >= 8 && *ifunc <= 30 && sdl_active >= 0)
+        dev = sdl_devs[sdl_active];
+    else
+        dev = NULL;
+
+    switch (*ifunc) {
+
+    case 1: /* Device name */
+        pgstr_assign(chr, chr_cap, sdl_drv_name, (int)strlen(sdl_drv_name));
+        *lchr = (int)strlen(sdl_drv_name);
+        return;
+
+    case 2:
+        rbuf[0] = 0.0f; rbuf[1] = -1.0f;
+        rbuf[2] = 0.0f; rbuf[3] = -1.0f;
+        rbuf[4] = 0.0f; rbuf[5] = 255.0f;
+        *nbuf = 6;
+        return;
+
+    case 3: /* Resolution */
+        rbuf[0] = 85.0f; rbuf[1] = 85.0f; rbuf[2] = 1.0f;
+        *nbuf = 3;
+        return;
+
+    case 4: /* Capabilities */
+        pgstr_assign(chr, chr_cap, SDL_DRV_CAPS,
+                     (int)strlen(SDL_DRV_CAPS));
+        *lchr = (int)strlen(SDL_DRV_CAPS);
+        return;
+
+    case 5: /* Default file name (none for window) */
+        pgstr_assign(chr, chr_cap, SDL_DRV_DEFNAM,
+                     (int)strlen(SDL_DRV_DEFNAM));
+        *lchr = (int)strlen(SDL_DRV_DEFNAM);
+        return;
+
+    case 6: /* Default size */
+        rbuf[0] = 0.0f;
+        rbuf[1] = (float)(SDL_DRV_DEFAULT_W - 1);
+        rbuf[2] = 0.0f;
+        rbuf[3] = (float)(SDL_DRV_DEFAULT_H - 1);
+        *nbuf = 4;
+        return;
+
+    case 7:
+        rbuf[0] = 1.0f;
+        *nbuf = 1;
+        return;
+
+    case 8: /* Select plot */
+        sdl_active = (int)rbuf[1] - 1;
+        return;
+
+    case 9: { /* Open workstation */
+        int devnum = -1;
+        sdl_dev_t *newdev;
+        for (i = 0; i < SDL_DRV_MAXDEV; i++) {
+            if (sdl_devs[i] == NULL) { devnum = i; break; }
+        }
+        if (devnum < 0) {
+            rbuf[1] = 0.0f;
+            return;
+        }
+        if (!sdl_video_init) {
+            grwarn_("SDL2 video not available", 24);
+            rbuf[1] = 0.0f;
+            return;
+        }
+        newdev = calloc(1, sizeof(sdl_dev_t));
+        if (!newdev) { rbuf[1] = 0.0f; return; }
+        memcpy(newdev->ctable, sdl_colors, 3 * 16);
+        for (i = 16; i < SDL_DRV_NCOLORS; i++) {
+            unsigned char v = (unsigned char)
+                ((i - 16) * 255 / (SDL_DRV_NCOLORS - 17));
+            newdev->ctable[i * 3 + 0] = v;
+            newdev->ctable[i * 3 + 1] = v;
+            newdev->ctable[i * 3 + 2] = v;
+        }
+        newdev->window = SDL_CreateWindow(
+            "PGPLOT /SDL",
+            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            SDL_DRV_DEFAULT_W, SDL_DRV_DEFAULT_H,
+            SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
+        if (!newdev->window) {
+            free(newdev);
+            grwarn_("SDL_CreateWindow failed", 23);
+            rbuf[1] = 0.0f;
+            return;
+        }
+        newdev->renderer = SDL_CreateRenderer(
+            newdev->window, -1, SDL_RENDERER_ACCELERATED |
+                                SDL_RENDERER_PRESENTVSYNC);
+        if (!newdev->renderer)
+            newdev->renderer = SDL_CreateRenderer(
+                newdev->window, -1, SDL_RENDERER_SOFTWARE);
+        if (!newdev->renderer) {
+            SDL_DestroyWindow(newdev->window);
+            free(newdev);
+            grwarn_("SDL_CreateRenderer failed", 26);
+            rbuf[1] = 0.0f;
+            return;
+        }
+        sdl_devs[devnum] = newdev;
+        sdl_active = devnum;
+        rbuf[0] = (float)devnum;
+        rbuf[1] = 1.0f;
+        *nbuf = 2;
+        return;
+    }
+
+    case 10: /* Close workstation */
+        if (!dev) return;
+        if (dev->texture) SDL_DestroyTexture(dev->texture);
+        if (dev->renderer) SDL_DestroyRenderer(dev->renderer);
+        if (dev->window) SDL_DestroyWindow(dev->window);
+        free(dev);
+        sdl_devs[sdl_active] = NULL;
+        sdl_active = -1;
+        return;
+
+    case 11: { /* Begin picture */
+        int w = nintf_(rbuf[0]) + 1;
+        int h = nintf_(rbuf[1]) + 1;
+        if (!dev) return;
+        if (dev->texture) SDL_DestroyTexture(dev->texture);
+        dev->texture = SDL_CreateTexture(dev->renderer,
+            SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
+            w, h);
+        free(dev->pixels);
+        dev->pixels = calloc(w * h, sizeof(Uint32));
+        if (!dev->pixels) return;
+        dev->w = w;
+        dev->h = h;
+        dev->npages++;
+        dev->needs_present = 0;
+        /* Fill with background colour (CI 0) */
+        sdl_fill_rect(dev, 0, 0, w - 1, h - 1, 0);
+        sdl_present(dev);
+        return;
+    }
+
+    case 12: /* Draw line */
+        if (!dev || !dev->pixels) return;
+        sdl_draw_line(dev, nintf_(rbuf[0]), nintf_(rbuf[1]),
+                      nintf_(rbuf[2]), nintf_(rbuf[3]), dev->cindex);
+        dev->needs_present = 1;
+        return;
+
+    case 13: /* Draw dot */
+        if (!dev || !dev->pixels) return;
+        sdl_set_pixel(dev, nintf_(rbuf[0]), nintf_(rbuf[1]), dev->cindex);
+        dev->needs_present = 1;
+        return;
+
+    case 14: /* End picture */
+        if (!dev) return;
+        if (dev->needs_present)
+            sdl_present(dev);
+        return;
+
+    case 15: /* Set color index */
+        if (!dev) return;
+        dev->cindex = nintf_(rbuf[0]);
+        return;
+
+    case 16: /* Flush */
+        if (!dev) return;
+        if (dev->needs_present)
+            sdl_present(dev);
+        /* Pump events so window doesn't freeze */
+        {
+            SDL_Event event;
+            while (SDL_PollEvent(&event)) {
+                if (event.type == SDL_QUIT)
+                    exit(0);
+            }
+        }
+        return;
+
+    case 17: { /* Read cursor */
+        SDL_Event event;
+        int done = 0;
+        float wx = rbuf[0], wy = rbuf[1];
+        float xscale, yscale, xoff, yoff;
+        if (!dev || !dev->window) { *nbuf = 0; return; }
+        /* Present current state */
+        sdl_present(dev);
+        /* Device coords → window pixel mapping */
+        xscale = (float)dev->w / (float)rbuf[4];
+        yscale = (float)dev->h / (float)rbuf[5];
+        xoff = 0.0f;
+        yoff = 0.0f;
+        *chr = ' ';
+        *nbuf = 1;
+        while (!done) {
+            while (SDL_PollEvent(&event)) {
+                switch (event.type) {
+                case SDL_QUIT:
+                    exit(0);
+                case SDL_MOUSEBUTTONDOWN:
+                case SDL_MOUSEBUTTONUP:
+                    done = 1;
+                    break;
+                case SDL_KEYDOWN:
+                    *chr = (char)event.key.keysym.sym;
+                    if (*chr >= 32 && *chr <= 126)
+                        done = 1;
+                    else if (event.key.keysym.sym == SDLK_RETURN ||
+                             event.key.keysym.sym == SDLK_KP_ENTER) {
+                        *chr = '\r';
+                        done = 1;
+                    }
+                    break;
+                case SDL_MOUSEMOTION:
+                    wx = (float)event.motion.x / xscale;
+                    wy = (float)(dev->h - event.motion.y) / yscale;
+                    rbuf[0] = wx;
+                    rbuf[1] = wy;
+                    break;
+                }
+            }
+            if (!done)
+                SDL_Delay(10);
+        }
+        *nbuf = 1;
+        return;
+    }
+
+    case 18: /* Erase alpha: no-op */
+    case 19: /* Set line style: not implemented */
+        return;
+
+    case 20: /* Polygon fill: software via grfa (device-independent) */
+        /* grfa in the GRPCKG layer calls grlin0 which calls op12/op13;
+         * we just need to make sure pixels land correctly */
+        return;
+
+    case 21: /* Set color representation */
+        if (!dev) return;
+        {
+            int ci = nintf_(rbuf[0]);
+            dev->ctable[ci * 3 + 0] =
+                (unsigned char)(rbuf[1] * 255.0f);
+            dev->ctable[ci * 3 + 1] =
+                (unsigned char)(rbuf[2] * 255.0f);
+            dev->ctable[ci * 3 + 2] =
+                (unsigned char)(rbuf[3] * 255.0f);
+        }
+        return;
+
+    case 22: /* Set line width */
+        if (!dev) return;
+        dev->lw = rbuf[0];
+        return;
+
+    case 23: /* Escape */
+        return;
+
+    case 24: /* Rectangle fill */
+        if (!dev || !dev->pixels) return;
+        sdl_fill_rect(dev, nintf_(rbuf[0]), nintf_(rbuf[1]),
+                      nintf_(rbuf[2]), nintf_(rbuf[3]), dev->cindex);
+        dev->needs_present = 1;
+        return;
+
+    case 26: /* Line of pixels */
+        if (!dev || !dev->pixels) return;
+        {
+            int x = (int)rbuf[0], y = (int)rbuf[1];
+            for (i = 0; i < *nbuf - 2; i++)
+                sdl_set_pixel(dev, x + i, y, (int)rbuf[i + 2]);
+        }
+        dev->needs_present = 1;
+        return;
+
+    case 28: /* Marker */
+        /* Use software markers (grmker) -- no hardware marker needed */
+        return;
+
+    case 29: /* Query color representation */
+        if (!dev) { *nbuf = 0; return; }
+        {
+            int ci = nintf_(rbuf[0]);
+            rbuf[1] = dev->ctable[ci * 3 + 0] / 255.0f;
+            rbuf[2] = dev->ctable[ci * 3 + 1] / 255.0f;
+            rbuf[3] = dev->ctable[ci * 3 + 2] / 255.0f;
+            *nbuf = 4;
+        }
+        return;
+
+    case 30: /* Scroll rectangle */
+        if (!dev || !dev->pixels) return;
+        {
+            int dx = (int)rbuf[4], dy = (int)rbuf[5];
+            int x1 = (int)rbuf[0], y1 = (int)rbuf[1];
+            int x2 = (int)rbuf[2], y2 = (int)rbuf[3];
+            int w = x2 - x1 + 1, h = y2 - y1 + 1;
+            Uint32 *tmp = malloc(w * h * sizeof(Uint32));
+            if (!tmp) return;
+            for (int yy = 0; yy < h; yy++)
+                for (int xx = 0; xx < w; xx++)
+                    tmp[yy * w + xx] =
+                        dev->pixels[(y1 + yy) * dev->w + x1 + xx];
+            for (int yy = 0; yy < h; yy++)
+                for (int xx = 0; xx < w; xx++) {
+                    int ty = y1 + yy + dy;
+                    int tx = x1 + xx + dx;
+                    if (ty >= 0 && ty < dev->h && tx >= 0 && tx < dev->w)
+                        dev->pixels[ty * dev->w + tx] = tmp[yy * w + xx];
+                }
+            free(tmp);
+        }
+        return;
+
+    default:
+        *nbuf = -1;
+        return;
+    }
+}

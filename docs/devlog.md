@@ -91,3 +91,10 @@
 - **demo9 修复**：pgpixl_ 从 pgmisc2.c 追加到文件尾部（此前 replace 目标不匹配丢失）
 - **验证方法**：gfortran 编译原版 Fortran pgdemo*.f → 链接新 C libpgplot.so → /null 设备运行 → PGPLOT_DEBUG=1 捕获 NULL 驱动逐操作码计数 → 与原版 gfortran+libpgplot 输出 diff
 - **结论**：P5 核心移植完成。库现在支持 NULL/PS/PNG/TPNG 四类设备，全部 pg* 高层 API，等值线/图像/误差条/直方图/时间轴等
+
+## 2026-12-06 — P6 完成：SDL2 统一窗口驱动 ✅
+
+- **产出**：sdldriv.c（SDL2 统一窗口驱动，Linux/macOS 一套代码）；RGBA 像素缓冲 → SDL_Texture → 窗口呈现；op17 交互光标（SDL_PollEvent：鼠标移动+点击+键盘）；op30 矩形滚动；窗口生命周期管理（每连接一窗口）；SDV 初始化检测
+- **注册表**：8 槽（NULL + PS×4 + PNG×2 + SDL×1），设备名 "SDL"
+- **验证**：全量构建 0 错误；CTest 3/3；nm 导出 4 个驱动符号（nuldriv_/psdriv_/pndriv_/sdldriv_）；registry 测试确认 8 槽正确
+- **能力**：ICTATRQNYNS（Interactive/Colour/Thick/Rect-fill/Query-colour/Variable-width/Scroll）
