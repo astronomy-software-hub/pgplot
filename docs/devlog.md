@@ -214,3 +214,10 @@
   1. PS 的 `show` 在当前点绘制，`translate` 不重置当前点 → 文字全部叠在路径末端；补 `0 0 moveto`
   2. 原生字形未应用上下标基线偏移 `fntbas` → 上下标落在基线上；按 `(-sina·fntbas·ratio, cosa·fntbas)` 偏移
 - **验证**：`pdftotext` 可提取全部标签；`pdffonts` 只列使用字体；Ghostscript 渲染 PS 正常；四种字体/行内转义/希腊字母回退/上下标/文字背景框均检查；PNG、LaTeX 在环境变量开启与关闭时输出字节一致（回退）；新增 CTest `native`；CTest 4/4、pgmatch 全绿
+
+## 2026-12-06 — 修复 /XWINDOW 窗口空白（保持阶段未处理 Expose）
+
+- **现象**：`example_fonts /xw` 等示例窗口打开后全黑，无任何图形；按 Ctrl-C 退出时 Xlib 打印 `XIO: fatal IO error 4 (Interrupted system call)`
+- **根因**：XW 驱动把绘制保存在 backing pixmap，仅在 end-picture/flush 时 `XCopyArea` 到窗口。窗口尚未被窗口管理器映射完成（或被遮挡）时，X 服务器不保留复制内容；退出前的“保持窗口”事件循环只处理 DestroyNotify/ClientMessage/KeyPress，**忽略 Expose**，因此从不重画 → 全黑。XIO 消息是 Ctrl-C 打断 Xlib 阻塞读触发的默认 IO 错误处理，不是根因
+- **修复**：保持循环处理 Expose（`count == 0` 时从 pixmap 重画）；DestroyNotify 时把 `dev->window` 置 0，避免对已销毁窗口再次 `XDestroyWindow`
+- **验证**：截图确认 example_fonts（四种字体）与 example_line_plot 窗口内容完整；Esc 正常退出且无 XIO；CTest 4/4

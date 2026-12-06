@@ -305,7 +305,15 @@ static void xw_close_workstation(void)
             while (!done) {
                 XNextEvent(dev->display, &ev);
                 switch (ev.type) {
+                case Expose:
+                    /* The server discards window contents when the
+                     * window is resized or uncovered; repaint from the
+                     * retained backing pixmap. */
+                    if (ev.xexpose.count == 0)
+                        xw_update(dev);
+                    break;
                 case DestroyNotify:
+                    dev->window = 0;    /* already destroyed by the WM */
                     done = 1;
                     break;
                 case ClientMessage:
