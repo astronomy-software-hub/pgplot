@@ -18,10 +18,14 @@ mkdir -p "$BIN_DIR"
 "$CC" -I"$(cd "$(dirname "$0")/.." && pwd)/include/pgplot" \
     "$SRC" -o "$BIN_DIR/test_pg_ref" "$REF_LIB" -lm
 
-# 3) run both in a hermetic environment and diff.
+# 3) run both in a hermetic environment and diff. The reference run
+#    needs GFORTRAN_UNBUFFERED_ALL=1 so Fortran WRITEs hit stdout
+#    immediately -- otherwise the libgfortran buffer flushes at exit
+#    and the two C/Fortran streams interleave non-chronologically.
 env -u PGPLOT_DIR -u PGPLOT_FONT -u PGPLOT_RGB -u PGPLOT_DEV -u PGPLOT_TYPE \
-    "$BIN_DIR/test_pg_new" > "$BIN_DIR/out_new.txt"
+    PGPLOT_DEBUG=1 "$BIN_DIR/test_pg_new" > "$BIN_DIR/out_new.txt"
 env -u PGPLOT_DIR -u PGPLOT_FONT -u PGPLOT_RGB -u PGPLOT_DEV -u PGPLOT_TYPE \
+    PGPLOT_DEBUG=1 GFORTRAN_UNBUFFERED_ALL=1 \
     LD_LIBRARY_PATH="$(dirname "$REF_LIB"):$LD_LIBRARY_PATH" \
     "$BIN_DIR/test_pg_ref" > "$BIN_DIR/out_ref.txt"
 
@@ -33,6 +37,8 @@ normalize() {
     grep -v -e '^pgqndt=' -e '^pgqdt:' -e '^pgqdt\.' \
         -e 'Unable to read font file' \
         -e 'Use environment variable PGPLOT_FONT' \
+        -e 'WARNING: file not found' \
+        -e 'Looking for ' \
         "$1" > "$1.norm"
 }
 

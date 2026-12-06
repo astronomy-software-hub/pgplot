@@ -55,6 +55,15 @@ extern void  pgqid_(int *);
 extern void  pgqinf_(const char *, char *, int *, int, int);
 extern void  pgqdt_(int *, char *, int *, char *, int *, int *, int, int);
 extern void  pgqndt_(int *);
+extern void  pgline_(const int *, const float *, const float *);
+extern void  pgmove_(const float *, const float *);
+extern void  pgdraw_(const float *, const float *);
+extern void  pgpt_(const int *, const float *, const float *, const int *);
+extern void  pgpt1_(const float *, const float *, const int *);
+extern void  pgpoly_(const int *, const float *, const float *);
+extern void  pghtch_(const int *, const float *, const float *, const float *);
+extern void  pgrect_(const float *, const float *, const float *, const float *);
+extern void  pgeras_(void);
 
 static void pstr(const char *key, const char *buf, int len)
 {
@@ -102,7 +111,19 @@ int main(void)
     {
         char type[16], descr[64];
         int tlen = 0, dlen = 0, inter = -1;
-        i = 1;
+        /* locate the NULL slot dynamically: device numbering depends on
+         * the ported driver set (original numbering is configure-time
+         * dependent too) */
+        for (i = 1; i <= n; i++) {
+            char t[16];
+            int tl;
+            memset(t, 0, sizeof(t));
+            pgqdt_(&i, t, &tl, descr, &dlen, &inter,
+                   (int)sizeof(t), (int)sizeof(descr));
+            if (tl == 5 && strncmp(t, "/NULL", 5) == 0)
+                break;
+        }
+        tlen = 0; dlen = 0; inter = -1;
         memset(type, 0, sizeof(type));
         memset(descr, 0, sizeof(descr));
         pgqdt_(&i, type, &tlen, descr, &dlen, &inter,
@@ -169,6 +190,38 @@ int main(void)
     pgpap_(&f1, &f2);
     { int u = 1; pgqvsz_(&u, &f1, &f2, &f3, &f4); }
     printf("pap vsz1=%.6f %.6f %.6f %.6f\n", f1, f2, f3, f4);
+
+    /* ---- P3 drawing sequence (driver call counts compared via
+     * PGPLOT_DEBUG on the NULL device) ---- */
+    {
+        float dx[7] = { 1.0f, 3.0f, 5.0f, 7.0f, 9.0f, 12.0f, -1.0f };
+        float dy[7] = { 1.0f, 8.0f, 3.0f, 9.0f, 4.0f,  2.0f,  5.0f };
+        float px[4] = { 2.0f, 8.0f, 6.0f, 4.0f };
+        float py[4] = { 2.0f, 2.0f, 8.0f, 6.0f };
+        int seven = 7, four = 4, sym = -1, sym1 = 1;
+        f1 = 1.0f; f2 = 1.0f;
+        pgmove_(&f1, &f2);
+        f1 = 4.0f; f2 = 6.0f;
+        pgdraw_(&f1, &f2);
+        pgline_(&seven, dx, dy);          /* crosses the window edge */
+        pgpt_(&seven, dx, dy, &sym);      /* dots via GRDOT1 */
+        pgpt_(&four, px, py, &sym1);      /* Hershey markers via GRMKER */
+        i = 2;  pgsfs_(&i);               /* outline */
+        pgpoly_(&four, px, py);
+        i = 1;  pgslw_(&i);
+        i = 3;  pgsls_(&i);               /* software dash */
+        i = 3;  pgsfs_(&i);               /* hatch 0 deg */
+        pgpoly_(&four, px, py);
+        i = 4;  pgsfs_(&i);               /* hatch 0+90 deg */
+        pgpoly_(&four, px, py);
+        i = 1;  pgsfs_(&i);               /* solid fill via GRFA */
+        pgpoly_(&four, px, py);
+        i = 1;  pgsls_(&i);
+        pgeras_();
+        pgrect_((const float[]){2.0f}, (const float[]){9.0f},
+                (const float[]){3.0f}, (const float[]){7.0f});
+        pgpt1_((const float[]){5.0f}, (const float[]){5.0f}, &sym);
+    }
 
     /* ---- buffering (no observable state, but exercises paths) ---- */
     pgbbuf_();
