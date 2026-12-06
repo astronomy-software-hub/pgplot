@@ -1,0 +1,22 @@
+# tests/ -- unit tests (CTest).
+add_executable(test_fstr test_fstr.c)
+target_include_directories(test_fstr PRIVATE
+  "${PROJECT_SOURCE_DIR}/include/pgplot")
+target_link_libraries(test_fstr PRIVATE ${PGPLOT_LINK_TARGET} m)
+add_test(NAME fstr COMMAND test_fstr)
+set_tests_properties(fstr PROPERTIES ENVIRONMENT "PGPLOT_DIR=;PGPLOT_FONT=")
+
+add_executable(test_font test_font.c)
+target_include_directories(test_font PRIVATE
+  "${PROJECT_SOURCE_DIR}/include/pgplot")
+target_link_libraries(test_font PRIVATE ${PGPLOT_LINK_TARGET} m)
+add_test(NAME font COMMAND test_font)
+set_tests_properties(font PROPERTIES ENVIRONMENT "PGPLOT_DIR=;PGPLOT_FONT=")
+
+# P2 acceptance: scripted /null session, output diffed against the
+# original Fortran library (tests/run_pg_match.sh).
+add_executable(test_pg test_pg.c)
+target_link_libraries(test_pg PRIVATE ${PGPLOT_LINK_TARGET} m)
+set_target_properties(test_pg PROPERTIES OUTPUT_NAME test_pg_new)
+add_test(NAME pgmatch
+         COMMAND sh "${PROJECT_SOURCE_DIR}/tests/run_pg_match.sh")

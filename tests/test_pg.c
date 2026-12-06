@@ -1,0 +1,186 @@
+/* test_pg.c -- P2 acceptance: scripted PGPLOT session against /null,
+ * printing every observable query result. Built twice by
+ * tests/run_pg_match.sh: once against the new C library and once
+ * against the ORIGINAL Fortran libpgplot; the two outputs must be
+ * byte-identical (floats printed with %.6f).
+ *
+ * Uses only the Fortran ABI (gfortran convention: reference args,
+ * trailing hidden string lengths), so the same binary source works
+ * against both libraries. */
+#include <stdio.h>
+#include <string.h>
+
+/* Fortran ABI prototypes (matching gfortran conventions). */
+extern int   pgopen_(const char *, int);
+extern void  pgclos_(void);
+extern void  pgend_(void);
+extern void  pgslct_(int *);
+extern void  pgbbuf_(void);
+extern void  pgebuf_(void);
+extern void  pgpage_(void);
+extern void  pgsubp_(int *, int *);
+extern void  pgpap_(float *, float *);
+extern void  pgsvp_(float *, float *, float *, float *);
+extern void  pgvsiz_(float *, float *, float *, float *);
+extern void  pgswin_(float *, float *, float *, float *);
+extern void  pgsch_(float *);
+extern void  pgsci_(int *);
+extern void  pgslw_(int *);
+extern void  pgsls_(int *);
+extern void  pgscf_(int *);
+extern void  pgsfs_(int *);
+extern void  pgsah_(int *, float *, float *);
+extern void  pgshs_(float *, float *, float *);
+extern void  pgstbg_(int *);
+extern void  pgsclp_(int *);
+extern void  pgscir_(int *, int *);
+extern void  pgsitf_(int *);
+extern void  pgqci_(int *);
+extern void  pgqlw_(int *);
+extern void  pgqls_(int *);
+extern void  pgqch_(float *);
+extern void  pgqcf_(int *);
+extern void  pgqfs_(int *);
+extern void  pgqah_(int *, float *, float *);
+extern void  pgqhs_(float *, float *, float *);
+extern void  pgqtbg_(int *);
+extern void  pgqclp_(int *);
+extern void  pgqcir_(int *, int *);
+extern void  pgqitf_(int *);
+extern void  pgqvp_(int *, float *, float *, float *, float *);
+extern void  pgqwin_(float *, float *, float *, float *);
+extern void  pgqvsz_(int *, float *, float *, float *, float *);
+extern void  pgqpos_(float *, float *);
+extern void  pgqid_(int *);
+extern void  pgqinf_(const char *, char *, int *, int, int);
+extern void  pgqdt_(int *, char *, int *, char *, int *, int *, int, int);
+extern void  pgqndt_(int *);
+
+static void pstr(const char *key, const char *buf, int len)
+{
+    printf("%s=[%.*s]\n", key, len, buf);
+}
+
+static void pqinf(const char *item, int ilen)
+{
+    char value[128];
+    int length = 0;
+    int i;
+    pgqinf_(item, value, &length, ilen, (int)sizeof(value));
+    /* canonicalize trailing blanks (Fortran pads to buffer size) */
+    for (i = (int)sizeof(value) - 1; i >= length; i--)
+        if (i >= 0 && i < (int)sizeof(value))
+            value[i] = '\0';
+    pstr(item, value, length);
+}
+
+int main(void)
+{
+    int id, i, n;
+    setvbuf(stdout, NULL, _IONBF, 0);
+    float f1, f2, f3, f4;
+    char buf[128];
+    int len;
+
+    /* ---- open ---- */
+    id = pgopen_("/null", 5);
+    printf("pgopen=%d\n", id);
+
+    pqinf("VERSION", 7);
+    pqinf("STATE", 5);
+    pqinf("DEV/TYPE", 8);
+    pqinf("DEVICE", 6);
+    pqinf("FILE", 4);
+    pqinf("TYPE", 4);
+    pqinf("HARDCOPY", 8);
+    pqinf("CURSOR", 6);
+    pqinf("SCROLL", 6);
+    pqinf("TERMINAL", 8);
+
+    pgqndt_(&n);
+    printf("pgqndt=%d\n", n);
+    {
+        char type[16], descr[64];
+        int tlen = 0, dlen = 0, inter = -1;
+        i = 1;
+        memset(type, 0, sizeof(type));
+        memset(descr, 0, sizeof(descr));
+        pgqdt_(&i, type, &tlen, descr, &dlen, &inter,
+               (int)sizeof(type), (int)sizeof(descr));
+        printf("pgqdt: tlen=%d dlen=%d inter=%d\n", tlen, dlen, inter);
+        pstr("pgqdt.type", type, tlen);
+        pstr("pgqdt.descr", descr, dlen);
+    }
+
+    /* ---- attributes: set then query ---- */
+    i = 2;  pgsci_(&i);   pgqci_(&i);   printf("ci=%d\n", i);
+    i = 3;  pgslw_(&i);   pgqlw_(&i);   printf("lw=%d\n", i);
+    i = 3;  pgsls_(&i);   pgqls_(&i);   printf("ls=%d\n", i);
+    f1 = 2.5f; pgsch_(&f1); pgqch_(&f1); printf("ch=%.6f\n", f1);
+    i = 2;  pgscf_(&i);   pgqcf_(&i);   printf("cf=%d\n", i);
+    i = 3;  pgsfs_(&i);   pgqfs_(&i);   printf("fs=%d\n", i);
+    i = 1; f1 = 45.0f; f2 = 0.3f;
+    pgsah_(&i, &f1, &f2); pgqah_(&i, &f1, &f2);
+    printf("ah=%d %.6f %.6f\n", i, f1, f2);
+    f1 = 30.0f; f2 = 2.0f; f3 = 0.5f;
+    pgshs_(&f1, &f2, &f3); pgqhs_(&f1, &f2, &f3);
+    printf("hs=%.6f %.6f %.6f\n", f1, f2, f3);
+    i = 2;  pgstbg_(&i);  pgqtbg_(&i);  printf("tbci=%d\n", i);
+    { int lo = 16, hi = 100; pgscir_(&lo, &hi); }
+    pgqcir_(&i, &n); printf("cir=%d %d\n", i, n);
+    i = 1;  pgsitf_(&i);  pgqitf_(&i);  printf("itf=%d\n", i);
+    i = 0;  pgsclp_(&i);  pgqclp_(&i);  printf("clp=%d\n", i);
+    i = 1;  pgsclp_(&i);  pgqclp_(&i);  printf("clp=%d\n", i);
+
+    /* ---- viewport/window in all four unit systems ---- */
+    f1 = 0.1f; f2 = 0.9f; f3 = 0.2f; f4 = 0.8f;
+    pgsvp_(&f1, &f2, &f3, &f4);
+    for (i = 0; i <= 3; i++) {
+        pgqvp_(&i, &f1, &f2, &f3, &f4);
+        printf("vp%d=%.6f %.6f %.6f %.6f\n", i, f1, f2, f3, f4);
+    }
+    f1 = 0.0f; f2 = 10.0f; f3 = 0.0f; f4 = 20.0f;
+    pgswin_(&f1, &f2, &f3, &f4);
+    pgqwin_(&f1, &f2, &f3, &f4);
+    printf("win=%.6f %.6f %.6f %.6f\n", f1, f2, f3, f4);
+    for (i = 0; i <= 3; i++) {
+        pgqvsz_(&i, &f1, &f2, &f3, &f4);
+        printf("vsz%d=%.6f %.6f %.6f %.6f\n", i, f1, f2, f3, f4);
+    }
+    pgqpos_(&f1, &f2);
+    printf("pos=%.6f %.6f\n", f1, f2);
+    pgqid_(&i);
+    printf("pgid=%d\n", i);
+
+    /* ---- panels and page advance ---- */
+    i = 2; n = 3;
+    pgsubp_(&i, &n);
+    { int u = 0; pgqvp_(&u, &f1, &f2, &f3, &f4); }
+    printf("subp vp=%.6f %.6f %.6f %.6f\n", f1, f2, f3, f4);
+    pgpage_();
+    { int u = 0; pgqvp_(&u, &f1, &f2, &f3, &f4); }
+    printf("page1 vp=%.6f %.6f %.6f %.6f\n", f1, f2, f3, f4);
+    pgpage_();
+    { int u = 0; pgqvp_(&u, &f1, &f2, &f3, &f4); }
+    printf("page2 vp=%.6f %.6f %.6f %.6f\n", f1, f2, f3, f4);
+
+    /* ---- paper size ---- */
+    f1 = 8.0f; f2 = 0.5f;
+    pgpap_(&f1, &f2);
+    { int u = 1; pgqvsz_(&u, &f1, &f2, &f3, &f4); }
+    printf("pap vsz1=%.6f %.6f %.6f %.6f\n", f1, f2, f3, f4);
+
+    /* ---- buffering (no observable state, but exercises paths) ---- */
+    pgbbuf_();
+    i = 7; pgsci_(&i);
+    pgebuf_();
+
+    /* ---- close ---- */
+    pgslct_(&id);
+    pgclos_();
+    pqinf("STATE", 5);
+
+    pgend_();
+    (void)buf; (void)len;
+    return 0;
+}
