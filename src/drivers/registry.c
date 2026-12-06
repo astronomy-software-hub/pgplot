@@ -19,8 +19,19 @@ static const pg_driver nudriv_driver = {
     nuldriv_
 };
 
+/* PSDRIV occupies four consecutive slots (MODE 1..4 selects
+ * landscape/portrait x mono/color), as in the generated grexec.f. */
+static const pg_driver psdriv_driver = {
+    { "PS", "VPS", "CPS", "VCPS" },
+    psdriv_
+};
+
 const pg_driver *const pg_driver_table[] = {
     &nudriv_driver,
+    &psdriv_driver,
+    &psdriv_driver,
+    &psdriv_driver,
+    &psdriv_driver,
 };
 
 const int pg_driver_count =

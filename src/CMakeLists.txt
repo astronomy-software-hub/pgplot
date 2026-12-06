@@ -115,12 +115,19 @@ set(PGPLOT_CORE_SOURCES
   grpckg/grsyxd.c
   grpckg/grsymk.c
   grpckg/grsymk_data.c
+  grpckg/grsyds.c
+  grpckg/grtext.c
+  grpckg/grlen.c
+  grpckg/grqtxt.c
   pg/pgdraw1.c
   pg/pgpoly.c
   pg/pghtch.c
   pg/pgrect.c
   pg/pgeras.c
+  pg/pgtext1.c
+  pg/pgnumb.c
   drivers/null/nuldriv.c
+  drivers/ps/psdriv.c
   drivers/registry.c
 )
 

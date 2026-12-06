@@ -119,6 +119,17 @@ void  grmker_(const int *symbol, const int *absxy, const int *n,
               const float x[], const float y[]);
 void  grsyxd_(const int *symbol, int xygrid[], int *unused);
 void  grsymk_(const int *code, const int *font, int *symbol);
+void  grsyds_(int symbol[], int *nsymbs, const char *text, const int *font,
+              int text_len);
+void  grtext_(const int *center, const float *orient, const int *absxy,
+              const float *x0, const float *y0, const char *string,
+              int string_len);
+void  grlen_(const char *string, float *d, int string_len);
+void  grqtxt_(const float *orient, const float *x0, const float *y0,
+              const char *string, float xbox[], float ybox[],
+              int string_len);
+void  psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+              int *lchr, int chr_cap, const int *mode);
 
 /* ---- sys layer ---- */
 void  gruser_(char *string, int *length, int maxlen);
@@ -207,6 +218,17 @@ void  pghtch_(const int *n, const float x[], const float y[],
 void  pgrect_(const float *x1, const float *x2,
               const float *y1, const float *y2);
 void  pgeras_(void);
+void  pgtext_(const float *x, const float *y, const char *text,
+              int text_len);
+void  pglab_(const char *xlbl, const char *ylbl, const char *toplbl,
+             int xlbl_len, int ylbl_len, int toplbl_len);
+void  pgmtxt_(const char *side, const float *disp, const float *coord,
+              const float *fjust, const char *text,
+              int side_len, int text_len);
+void  pgptxt_(const float *x, const float *y, const float *angle,
+              const float *fjust, const char *text, int text_len);
+void  pgnumb_(const int *mm, const int *pp, const int *form,
+              char *string, int *nc, int string_len);
 
 #ifdef __cplusplus
 }
