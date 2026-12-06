@@ -121,3 +121,8 @@
 - **兼容层**：安装时创建 `libcpgplot.so → libcpgplot.so.0 → libpgplot.so.0` 符号链接，旧构建脚本 `-lcpgplot -lpgplot` 无需修改；cpgplot.h 与 cpgplot.pc 照常安装
 - **验证**：三种链接方式全部通过——① `-lcpgplot -lpgplot`（旧式）② `-lpgplot`（新式单库）③ `pkg-config cpgplot` + `#include <cpgplot.h>`（与原版 pkg-config 约定一致）
 - **理由**：纯 C99 实现无 Fortran/C 分离需求，单库更简洁；符号链接保留向后兼容
+
+## 2026-12-06 — 重写 README
+
+- 新 README：项目定位（C99 重写 + 双 API 兼容）、验证状态表、构建/安装、CMake 选项、C 与 Fortran 用法示例、设备列表、环境变量、目录结构、参考链接、许可说明
+- 修正提交 652d0a0：删除误提交的 demo 对比临时文件（na/nn/ra/rn.txt，源自 3d1fde5 的 git add -A）
