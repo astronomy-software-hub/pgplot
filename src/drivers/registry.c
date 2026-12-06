@@ -15,6 +15,8 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
              int *lchr, int chr_cap, const int *mode);
 void pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
               int *lchr, int chr_cap, const int *mode);
+void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
+             int *lchr, int chr_cap, const int *mode);
 #include "pgplot/driver.h"
 
 #include <stddef.h>
@@ -46,6 +48,17 @@ static const pg_driver pdfdriv_driver = {
     pdfdriv_
 };
 
+/* X11 window: two consecutive slots -> mode 1 (/XWINDOW) and mode 2
+ * (/XSERVE, accepted as an alias of the same single-process window). */
+static const pg_driver xwdriv_driver = {
+    { "XWINDOW", NULL, NULL, NULL },
+    xwdriv_
+};
+static const pg_driver xwserve_driver = {
+    { "XSERVE", NULL, NULL, NULL },
+    xwdriv_
+};
+
 const pg_driver *const pg_driver_table[] = {
     &nudriv_driver,
     &psdriv_driver,
@@ -56,6 +69,8 @@ const pg_driver *const pg_driver_table[] = {
     &pndriv_driver,
     &sdldriv_driver,
     &pdfdriv_driver,
+    &xwdriv_driver,
+    &xwserve_driver,
 };
 
 const int pg_driver_count =

@@ -2,7 +2,7 @@
 
 Runnable examples for both APIs. Each program takes the device name as
 its first argument; the default is `/ps` (writes `pgplot.ps` in the
-current directory). Other useful devices: `/png`, `/pdf`, `/sdl`, `/null`.
+current directory). Other useful devices: `/png`, `/pdf`, `/sdl`, `/xw`, `/null`.
 
 Build with the rest of the project (`PGPLOT_BUILD_EXAMPLES=ON`, the
 default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.

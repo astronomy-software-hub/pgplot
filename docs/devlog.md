@@ -165,3 +165,11 @@
 - **根因**：SDL 纹理行序自上而下，而 PGPLOT 设备坐标 y 向上；驱动把设备行直接写入纹理 → 画面垂直翻转
 - **修复**：sdl_set_pixel 与 opcode 30（滚动）统一做行翻转 `(h-1-y)`；用不对称图案（左上象限填充矩形）导出缓冲验证：红色区域落在上/左 ✓
 - **验证**：真机 X11 挂起等待正常；CTest 3/3、pgmatch 双对照全绿
+
+## 2026-12-06 — 新增 /XWINDOW、/XSERVE（原生 Xlib 驱动）
+
+- **产出**：src/drivers/xw/xwdriv.c（自包含 Xlib 驱动，设备名与原版一致："XWINDOW (X window window@node:display.screen/xw)" 与 "XSERVE (…)"）：backing pixmap + XCopyArea 呈现、颜色按需 XAllocColor、光标/橡皮筋（XOR GC）、opcode 26 像素行（XPutImage）、opcode 30 滚动（XCopyArea）、关闭时保持窗口（PGPLOT_XW_HOLD=0 跳过）；显示解析支持 `window@host:display/xw`，空白默认 DISPLAY
+- **差异**：不启动/通信 pgxwin_server，/XSERVE 与 /XWINDOW 同实现（单进程窗口）；/xw 与 /xserve 类型匹配与原版一致
+- **注册表**：11 槽（NULL+PS×4+PNG×2+SDL+PDF+XWINDOW+XSERVE）
+- **修复**：默认文件名为空串（空格填充）时显示解析误当显示名 → 去空白后回退 DISPLAY
+- **验证**：真机 X11 —— /xw、/xwindow、/xserve 均可打开；默认挂起等待、HOLD=0 立即退出；CTest 3/3、pgmatch 双对照全绿

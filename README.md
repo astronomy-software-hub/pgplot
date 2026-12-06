@@ -55,7 +55,7 @@ CMake options (auto-disabled when a dependency is not found):
 | `PGPLOT_FORTRAN_ABI` | ON | export `pg*_`/`gr*_` Fortran ABI symbols |
 | `PGPLOT_WITH_SDL` | ON | `/SDL` interactive window driver (Linux+macOS, needs SDL2) |
 | `PGPLOT_WITH_PNG` | ON | `/PNG`, `/TPNG` drivers (needs libpng) |
-| `PGPLOT_WITH_X11` | ON | X11 detection (reserved for a future X11 driver) |
+| `PGPLOT_WITH_X11` | ON | X11 drivers `/XWINDOW`, `/XSERVE` (needs libX11) |
 
 ## Usage
 
@@ -112,6 +112,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/PS` `/VPS` `/CPS` `/VCPS` | PostScript | landscape/portrait × mono/colour, default file `pgplot.ps` |
 | `/PNG` `/TPNG` | PNG | paletted PNG, default `pgplot.png` (`/TPNG` transparent); multi-page files are numbered `_N` |
 | `/PDF` | PDF | native vector PDF (PDF 1.4), default file `pgplot.pdf`; multi-page plots go into one PDF; new in this rewrite |
+| `/XWINDOW` `/XSERVE` | X11 window | Xlib, compatible device names with the original; single-process (no pgxwin_server); needs X11. /XSERVE is an alias for the same window |
 | `/SDL` | interactive window | SDL2, one code path for Linux/macOS (no XQuartz needed on macOS) |
 
 Environment variables match the original (`PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, ...); the PDF driver adds `PGPLOT_PDF_WIDTH/HEIGHT`. `PGOPEN('?')` prompts for a device.

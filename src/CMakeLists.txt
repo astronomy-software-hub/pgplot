@@ -154,6 +154,7 @@ set(PGPLOT_CORE_SOURCES
   drivers/png/pndriv.c
   drivers/sdl/sdldriv.c
   drivers/pdf/pdfdriv.c
+  drivers/xw/xwdriv.c
   drivers/registry.c
 )
 
@@ -169,6 +170,9 @@ target_link_libraries(pgplot_core PUBLIC m)
 if(PNG_FOUND)
   target_include_directories(pgplot_core PUBLIC ${PNG_INCLUDE_DIRS})
 endif()
+if(X11_FOUND)
+  target_include_directories(pgplot_core PUBLIC ${X11_INCLUDE_DIR})
+endif()
 if(SDL2_FOUND)
   target_include_directories(pgplot_core PUBLIC ${SDL2_INCLUDE_DIRS})
 endif()
@@ -182,7 +186,7 @@ if(PGPLOT_BUILD_SHARED)
     OUTPUT_NAME pgplot
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PGPLOT_SOVERSION})
-  target_link_libraries(pgplot PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES})
+  target_link_libraries(pgplot PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES} ${X11_LIBRARIES})
   install(TARGETS pgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 
@@ -191,7 +195,7 @@ if(PGPLOT_BUILD_STATIC)
   set_target_properties(pgplot_static PROPERTIES
     OUTPUT_NAME pgplot
     CLEAN_DIRECT_OUTPUT 1)
-  target_link_libraries(pgplot_static PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES})
+  target_link_libraries(pgplot_static PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES} ${X11_LIBRARIES})
   install(TARGETS pgplot_static ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 

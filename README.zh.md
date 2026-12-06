@@ -55,7 +55,7 @@ CMake 选项（探测失败会自动关闭）：
 | `PGPLOT_FORTRAN_ABI` | ON | 导出 `pg*_`/`gr*_` Fortran ABI 符号 |
 | `PGPLOT_WITH_SDL` | ON | `/SDL` 交互窗口驱动（Linux+macOS，需 SDL2）|
 | `PGPLOT_WITH_PNG` | ON | `/PNG`、`/TPNG` 驱动（需 libpng）|
-| `PGPLOT_WITH_X11` | ON | X11 探测（为将来 X11 驱动保留）|
+| `PGPLOT_WITH_X11` | ON | X11 驱动 `/XWINDOW`、`/XSERVE`（需 libX11）|
 
 ## 使用
 
@@ -112,6 +112,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/PS` `/VPS` `/CPS` `/VCPS` | PostScript | 横/纵向 × 单色/彩色，默认 `pgplot.ps` |
 | `/PNG` `/TPNG` | PNG | 调色板 PNG，默认 `pgplot.png`（`/TPNG` 透明背景）；多页自动编号 `_N` |
 | `/PDF` | PDF | 原生矢量 PDF（PDF 1.4），默认 `pgplot.pdf`；多页输出合并为一个 PDF；本重写版新增 |
+| `/XWINDOW` `/XSERVE` | X11 窗口 | Xlib，设备名与原版兼容；单进程实现（无 pgxwin_server）；需 X11。`/XSERVE` 为同一窗口的别名 |
 | `/SDL` | 交互窗口 | SDL2，Linux/macOS 同一份代码（macOS 无需 XQuartz）|
 
 环境变量与原版一致（`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等）；PDF 驱动新增 `PGPLOT_PDF_WIDTH/HEIGHT`；`PGOPEN('?')` 交互选择设备。
