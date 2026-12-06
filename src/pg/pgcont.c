@@ -7,8 +7,8 @@
 #include <math.h>
 #include <string.h>
 
-#define PG_MAXEMX 100
-#define PG_MAXEMY 100
+#define PG_MAXEMX 256
+#define PG_MAXEMY 256
 
 /* EXTERNAL callback type: SUBROUTINE PLOT(K, X, Y, Z) */
 typedef void (*pg_plot_fn)(const int *k, const float *x, const float *y,
@@ -97,7 +97,7 @@ void pgconx_(const float a[], const int *idim, const int *jdim,
                     const int two = 2;
                     grsls_(&two);
                 }
-                pgcnsc_(z, idim, jdim, ia, ib, ja, jb, &c[i - 1], plot);
+                pgcnsc_(z, idim, jdim, &ia, &ib, &ja, &jb, &c[i - 1], plot);
                 if (style) {
                     const int one = 1;
                     grsls_(&one);
@@ -121,7 +121,7 @@ static void pgcnsc_(const float z[], const int *mx, const int *my,
                     const int *ia, const int *ib, const int *ja,
                     const int *jb, const float *z0, pg_plot_fn plot)
 {
-    int flags[PG_MAXEMY][PG_MAXEMX][2];
+    static int flags[PG_MAXEMY][PG_MAXEMX][2];
     int i, j, ii, jj, dir;
 
     if (*ib - *ia + 1 > PG_MAXEMX || *jb - *ja + 1 > PG_MAXEMY) {

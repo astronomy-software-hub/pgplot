@@ -224,10 +224,8 @@ void pgconf_(const float a[], const int *idim, const int *jdim,
                     }
                 }
             }
-            /* Fill polygon (if ≥3 points) with PGSCI/PGSFS protocol */
-            if (npt >= 3) {
-                grfa_(&npt, x, y);
-            }
+            if (npt >= 3)
+                pgpoly_(&npt, x, y);
         }
     }
     pgebuf_();

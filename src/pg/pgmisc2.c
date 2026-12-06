@@ -472,3 +472,21 @@ void pgaxlg_(const char *opt, const float *x1, const float *y1,
     pgsclp_(&clip);
     pgebuf_();
 }
+
+/* ---- PGPIXL ---- */
+void pgpixl_(const int ia[], const int *idim, const int *jdim,
+             const int *i1, const int *i2, const int *j1, const int *j2,
+             const float *x1, const float *x2, const float *y1,
+             const float *y2)
+{
+    if (pgnoto_("PGPIXL", 6))
+        return;
+    if (*i1 < 1 || *i2 > *idim || *i1 > *i2 ||
+        *j1 < 1 || *j2 > *jdim || *j1 > *j2) {
+        grwarn_("PGPIXL: invalid range I1:I2, J1:J2", 34);
+    } else {
+        pgbbuf_();
+        grpixl_(ia, idim, jdim, i1, i2, j1, j2, x1, x2, y1, y2);
+        pgebuf_();
+    }
+}

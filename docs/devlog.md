@@ -77,3 +77,10 @@
 - **产出**：pgrnge/pgqcol/pgcurs/pgband/pglcur/pgolin/pgncur（交互例程返回空结果存根——完整支持在 P6 窗口驱动）；pgpixl_（pg 层包装，此前漏加）
 - **验证**：**17/17 demo 全链通**（gfortran 编译原版 Fortran demo 链接新 C 库）；**8/17 驱动调用计数完全一致**（demo2/5/7/8/11/12/13/17）
 - **剩余 9 个 DIFF 的 demo**：1/3/4/6/9/10/14/15/16 — 涉及等值线/图像/时间轴/标尺的精细差异，需下一批逐个排查
+
+## 2026-12-06 — P5 批次 H：崩溃修复 + demo9
+
+- **修复 1**：pgconx_ 调用 pgcnsc_ 时传了 int 值而非 int* 指针——导致 demo3/demo4 段错误。改为传 &ia/&ib/&ja/&jb
+- **修复 2**：pgpixl_ 从 pgmisc2.c 中丢失（python replace 没命中目标位置），追加到文件尾部
+- **验证**：demo3/demo4 从 segfault 修到 exit=0；demo9 从链接失败修到 exit=0
+- **状态**：17/17 链通 + 全运行，8/17 计数一致；剩余差异 = qdev 槽位数（归一化类）+ prompt 行显示差异 + demo1/16 微量笔画 + demo6 flush 2 次 + demo9/15 需进一步排查
