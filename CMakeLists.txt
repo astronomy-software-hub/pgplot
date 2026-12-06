@@ -74,6 +74,18 @@ configure_file(pgplot_config.h.in
 
 add_subdirectory(src)
 
+# libcpgplot -- C binding wrapper library
+add_library(cpgplot SHARED cpg/cpgplot.c)
+target_include_directories(cpgplot PRIVATE
+  "${PROJECT_SOURCE_DIR}/include"
+  "${PROJECT_BINARY_DIR}/include")
+target_link_libraries(cpgplot PRIVATE ${PGPLOT_LINK_TARGET})
+set_target_properties(cpgplot PROPERTIES
+  OUTPUT_NAME cpgplot
+  VERSION ${PROJECT_VERSION}
+  SOVERSION ${PGPLOT_SOVERSION})
+install(TARGETS cpgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 # Link target for internal consumers (tests, examples).
 if(PGPLOT_BUILD_SHARED)
   set(PGPLOT_LINK_TARGET pgplot)

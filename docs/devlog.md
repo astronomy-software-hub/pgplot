@@ -98,3 +98,11 @@
 - **注册表**：8 槽（NULL + PS×4 + PNG×2 + SDL×1），设备名 "SDL"
 - **验证**：全量构建 0 错误；CTest 3/3；nm 导出 4 个驱动符号（nuldriv_/psdriv_/pndriv_/sdldriv_）；registry 测试确认 8 槽正确
 - **能力**：ICTATRQNYNS（Interactive/Colour/Thick/Rect-fill/Query-colour/Variable-width/Scroll）
+
+## 2026-12-06 — P8 完成：libcpgplot C 绑定库 ✅
+
+- **产出**：include/pgplot/cpgplot.h（110+ cpg* 公共 API 头文件）+ cpg/cpgplot.c（110 个 C 绑定薄包装）+ libcpgplot.so 独立库目标
+- **接口**：cpgopen/cpgenv/cpgline/cpgtext/cpgbox/cpgcont/cpggray/... 完整覆盖全部公开 API；字符串参数使用 strlen 隐藏长度；标量按值传参转地址
+- **补充例程**：pgaxis（轴绘制，复用 pgaxlg_ 逻辑）、pgetxt（文本擦除 → gretxt_）
+- **验证**：C 测试程序 cpgtest.c 链接 libcpgplot + libpgplot 运行成功
+- **原版 bug 修正**：cpgconl 的 c 参数需传地址（&c）而非值

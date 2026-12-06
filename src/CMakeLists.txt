@@ -134,6 +134,7 @@ set(PGPLOT_CORE_SOURCES
   pg/pglen.c
   pg/pgtbox.c
   pg/pgcont.c
+  pg/pgaxis.c
   pg/pgcons.c
   pg/pgcl.c
   pg/pgimage.c
@@ -195,4 +196,5 @@ endif()
 # Public headers only (internal state headers live alongside in
 # include/pgplot/ but are NOT installed).
 install(FILES "${PROJECT_SOURCE_DIR}/include/pgplot/driver.h"
+              "${PROJECT_SOURCE_DIR}/include/pgplot/cpgplot.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/pgplot")

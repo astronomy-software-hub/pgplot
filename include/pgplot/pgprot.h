@@ -349,6 +349,12 @@ void  pgconl_(const float a[], const int *idim, const int *jdim,
               const float *c, const float tr[], const char *label,
               const int *intval, const int *minint, int label_len);
 void  pgcp_(const int *k, const float *x, const float *y, const float *z);
+void  pgaxis_(const char *opt, const float *x1, const float *y1,
+              const float *x2, const float *y2, const float *v1,
+              const float *v2, const float *step, const int *nsub,
+              const float *dmajl, const float *dmajr, const float *fmin,
+              const float *disp, const float *orient, int opt_len);
+void  pgetxt_(void);
 void  pgcl_(const int *k, const float *x, const float *y, const float *z);
 void  grpixl_(const int ia[], const int *idim, const int *jdim,
               const int *i1, const int *i2, const int *j1, const int *j2,
