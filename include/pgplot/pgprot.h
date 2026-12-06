@@ -28,7 +28,14 @@ extern "C" {
 int   grtrim_(const char *s, int s_len);
 int   nintf_(float v);   /* Fortran NINT: round half away from zero */
 float fsign2(float x, float y); /* Fortran SIGN(x,y) */
+int   pgstr_index_c(const char *s, int n, char c);
 void  pgqcs_(const int *units, float *xch, float *ych);
+void  pglen_(const int *units, const char *string, float *xl, float *yl,
+             int string_len);
+void  pgnpl_(const int *nmax, const int *n, int *npl);
+void  pgtbox_(const char *xopt, const float *xtick, const int *nxsub,
+              const char *yopt, const float *ytick, const int *nysub,
+              int xopt_len, int yopt_len);
 void  grtoup_(char *dst, const char *src, int dst_len, int src_len);
 int   gritoc_(const int *ival, char *str, int str_len);
 int   grctoi_(const char *s, int *ipos, int s_len);

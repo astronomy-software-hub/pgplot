@@ -130,6 +130,8 @@ set(PGPLOT_CORE_SOURCES
   pg/pgtext1.c
   pg/pgnumb.c
   pg/pgqcs.c
+  pg/pglen.c
+  pg/pgtbox.c
   pg/pgmsg.c
   pg/pgenv.c
   pg/pgbox.c

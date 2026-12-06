@@ -10,6 +10,16 @@ int nintf_(float v)
     return (int)(v >= 0.0f ? v + 0.5f : v - 0.5f);
 }
 
+/* Fortran INDEX over a char within a fixed-length string. */
+int pgstr_index_c(const char *s, int n, char c)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (s[i] == c)
+            return i + 1;
+    return 0;
+}
+
 /* Fortran SIGN(x, y): |x| with the sign of y (y >= 0 => +). */
 float fsign2(float x, float y)
 {

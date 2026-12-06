@@ -40,3 +40,10 @@
 - **产出**：pgenv/pgwnad/pgbox(530 行全量)/pgbox1/pgrnd/pgqcs/pgtikl/pgerr1/pgerrx/pgerry/pgerrb/pghist/pghis1/pgcirc/pgarro/pgbin/pgvect/pgfunx/pgfuny/pgfunt/pgiden/pgldev/pgsave/pgunsa/pgscrl/pgshls/pgqcr/pgaxlg/pgtick/pghi2d；grpckg 层 grscrl/grxrgb/grqcr；grmsg。共享辅助：nintf_(NINT)/fsign2(SIGN)
 - **验证**：全量构建 + CTest 3/3；用 gfortran 编译原版 pgdemo1.f 链接新库——确认下一个缺口是 pgtbox（下批次）
 - **状态**：P5 剩余 = pgtbox 族(1450 行)/cont 族/gray-imag-ctab-wedg/像素仿真族/PNG 驱动/demo golden 门
+
+## 2026-12-06 — P5 进行中（批次 B）：pgtbox 完成 + demo 门打通
+
+- **产出**：pgtbox.c（PGTBOX+PGTBX1~7 全量 1450 行移植：时间/角度轴标注、字段省略、符号、(DDD)HH MM SS.S 格式化、防重叠 tick 选择）；pglen/pgnpl
+- **里程碑**：原版 Fortran pgdemo1.f 用 gfortran 链接新 C 库**完整运行**（exit 0），PGPLOT_DEBUG 驱动调用计数与原版接近
+- **待隔离差异**（下一批次）：op12 line 19342 vs 16813、op19 126 差、op24 差 1、qdev 槽位数类
+- **教训**：PGTBX7 的字段格式化（I2/I6 定宽+空格填充+反斜杠转义上标）需逐字符复刻 Fortran 内部 WRITE 语义

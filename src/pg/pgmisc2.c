@@ -8,15 +8,6 @@
 #include <math.h>
 #include <string.h>
 
-/* Fortran INDEX over char within (opt,opt_len). */
-static int pgstr_index_c(const char *s, int n, char c)
-{
-    int i;
-    for (i = 0; i < n; i++)
-        if (s[i] == c)
-            return i + 1;
-    return 0;
-}
 
 /* ---- PGFUNX (FY: float (*)(float *)) ---- */
 void pgfunx_(float (*fy)(const float *), const int *n,
