@@ -153,3 +153,9 @@
 - **发现并修复（写 PDF 时暴露）**：grimg1 的像素块写入 1 基越位（`rbuf[ii+1]` 应为 `rbuf[ii]`）导致**所有图像的每个 20 像素块错位一格**（对角伪影）——**PS 驱动的图像输出同样受影响**；grimg2 的 XXAA/XXBB 误用 pa[4] 应为 pa[5]，导致 PNG 图像空白
 - **验证**：Ghostscript/pdftoppm 渲染确认（无伪影、方向正确）；全部示例 PDF + 多页 + stdout 的 xref/对象偏移一校验通过；CTest 3/3、pgmatch 双对照全绿；示例图像在 PS/PNG/PDF 三设备一致
 - **教训**：Fortran 1 基索引移植必须逐处核对（`RBUF(II+1)` → `rbuf[ii]`）；PostScript image 矩阵方向是 user→image（ImageMatrix 定义），驱动提供的即为逆映射
+
+## 2026-12-06 — 修复 /SDL 闪退：设备选择 bug + 关闭时保持窗口
+
+- **现象**：`example_contour /sdl` 窗口一闪而过
+- **根因 1**：SDL 驱动 opcode 8（选设备）把 opcode 9 返回的设备号又减了 1（`sdl_active = rbuf[1] - 1`），而 GRUNIT 本就是 0 起设备号 → sdl_active=-1 → 后续所有绘制 opcode 的 dev 均为 NULL，窗口画面空白。改为直接使用返回值（与 PNG 驱动同约定）
+- **根因 2**：程序调用 cpgclos 时驱动立即销毁窗口；原版 X11 窗口由独立 pgxwin_server 保活。SDL 驱动关闭时改为**保持最后一帧并等待用户关闭**（窗口关闭按钮 / Esc / Enter / Q），`PGPLOT_SDL_HOLD=0` 可禁用（脚本场景）。真机 X11 验证：默认挂起等待、HOLD=0 立即退出

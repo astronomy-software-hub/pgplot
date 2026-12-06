@@ -52,6 +52,7 @@ static sdl_dev_t *sdl_devs[SDL_DRV_MAXDEV];
 static int sdl_active = -1;
 static int sdl_first = 1;
 static int sdl_video_init;
+static int sdl_hold = -1;   /* linger on close; -1 = not yet read */
 
 
 static void sdl_drv_init(void)
@@ -179,8 +180,9 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *nbuf = 1;
         return;
 
-    case 8: /* Select plot */
-        sdl_active = (int)rbuf[1] - 1;
+    case 8: /* Select plot: rbuf[1] is the identifier returned by
+             * opcode 9 (the device number, 0-based) */
+        sdl_active = nintf_(rbuf[1]);
         return;
 
     case 9: { /* Open workstation */
@@ -242,6 +244,56 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 
     case 10: /* Close workstation */
         if (!dev) return;
+        /* The X11 driver keeps its window alive through the external
+         * pgxwin_server; with a single-process SDL driver the closest
+         * equivalent is to hold the final frame until the user
+         * dismisses the window (close button, Esc, Enter or Q).
+         * PGPLOT_SDL_HOLD=0 disables the wait (useful for scripts). */
+        if (dev->texture && dev->window) {
+            if (sdl_hold < 0) {
+                int hl;
+                char tmp[16];
+                grgenv_("SDL_HOLD", tmp, &hl, 8, (int)sizeof(tmp));
+                sdl_hold = !(hl > 0 &&
+                             (strncmp(tmp, "0", 1) == 0 ||
+                              strncasecmp(tmp, "no", 2) == 0));
+            }
+            if (sdl_hold) {
+                SDL_Event event;
+                int done = 0;
+                sdl_present(dev);
+                fprintf(stderr,
+                        "PGPLOT /SDL: close the window or press Esc "
+                        "to exit (PGPLOT_SDL_HOLD=0 to skip this wait)\n");
+                while (!done) {
+                    if (SDL_WaitEventTimeout(&event, 100)) {
+                        switch (event.type) {
+                        case SDL_QUIT:
+                        case SDL_WINDOWEVENT:
+                            if (event.type == SDL_QUIT ||
+                                event.window.event ==
+                                    SDL_WINDOWEVENT_CLOSE)
+                                done = 1;
+                            break;
+                        case SDL_KEYDOWN:
+                            switch (event.key.keysym.sym) {
+                            case SDLK_ESCAPE:
+                            case SDLK_RETURN:
+                            case SDLK_KP_ENTER:
+                            case SDLK_q:
+                                done = 1;
+                                break;
+                            default:
+                                break;
+                            }
+                            break;
+                        default:
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         if (dev->texture) SDL_DestroyTexture(dev->texture);
         if (dev->renderer) SDL_DestroyRenderer(dev->renderer);
         if (dev->window) SDL_DestroyWindow(dev->window);
