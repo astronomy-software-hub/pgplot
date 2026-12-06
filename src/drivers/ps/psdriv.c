@@ -16,12 +16,6 @@
 #include <string.h>
 #include <math.h>
 
-/* Fortran NINT: round to nearest, ties away from zero. */
-static int nintf(float v)
-{
-    return (int)(v >= 0.0f ? v + 0.5f : v - 0.5f);
-}
-
 static const char *ps_ltype  = "PS    (PostScript file, landscape orientation)";
 static const char *ps_ptype  = "VPS   (PostScript file, portrait orientation)";
 static const char *ps_cltype = "CPS   (Colour PostScript file, landscape orientation)";
@@ -393,10 +387,10 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         grgenv_("PS_BBOX", instr, &lv, 7, (int)sizeof(instr));
         grtoup_(instr, instr, 3, 3);
         if (pgstr_eq(instr, 3, "MAX", 3)) {
-            int b1 = nintf(ps_offw * 0.072f);
-            int b2 = nintf(ps_offh * 0.072f);
-            int b3 = nintf((ps_width + ps_offw) * 0.072f);
-            int b4 = nintf((ps_height + ps_offh) * 0.072f);
+            int b1 = nintf_(ps_offw * 0.072f);
+            int b2 = nintf_(ps_offh * 0.072f);
+            int b3 = nintf_((ps_width + ps_offw) * 0.072f);
+            int b4 = nintf_((ps_height + ps_offh) * 0.072f);
             l = snprintf(instr, sizeof(instr), "%%BoundingBox: %d %d %d %d",
                          b1, b2, b3, b4);
             grps02_(&ps_ioerr, ps_file, instr, l);
@@ -501,11 +495,11 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 11: /* Begin picture. */
         ps_landscape = (*mode == 1 || *mode == 3);
         if (ps_landscape) {
-            ps_height = nintf(rbuf[0]);
-            ps_width = nintf(rbuf[1]);
+            ps_height = nintf_(rbuf[0]);
+            ps_width = nintf_(rbuf[1]);
         } else {
-            ps_width = nintf(rbuf[0]);
-            ps_height = nintf(rbuf[1]);
+            ps_width = nintf_(rbuf[0]);
+            ps_height = nintf_(rbuf[1]);
         }
         ps_npage++;
         grps02s(&ps_ioerr, ps_file, " ");
@@ -536,10 +530,10 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 12: /* Draw line. */
-        i0 = nintf(rbuf[0]);
-        j0 = nintf(rbuf[1]);
-        i1 = nintf(rbuf[2]);
-        j1 = nintf(rbuf[3]);
+        i0 = nintf_(rbuf[0]);
+        j0 = nintf_(rbuf[1]);
+        i1 = nintf_(rbuf[2]);
+        j1 = nintf_(rbuf[3]);
         if (i0 == ps_lasti && j0 == ps_lastj) {
             if (i0 == i1 && j0 == j1)
                 return;
@@ -569,8 +563,8 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         goto buffer;
 
     case 13: /* Draw dot. */
-        i1 = nintf(rbuf[0]);
-        j1 = nintf(rbuf[1]);
+        i1 = nintf_(rbuf[0]);
+        j1 = nintf_(rbuf[1]);
         l = snprintf(instr, sizeof(instr), "%d %d D", i1, j1);
         ps_lasti = i1;
         ps_lastj = j1;
@@ -654,15 +648,15 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 15: /* Select color index. */
-        ci = nintf(rbuf[0]);
+        ci = nintf_(rbuf[0]);
         if (ps_color) {
             l = snprintf(instr, sizeof(instr), "%d %d %d K",
-                         nintf(1024.0f * ps_rvalue[ci]),
-                         nintf(1024.0f * ps_gvalue[ci]),
-                         nintf(1024.0f * ps_bvalue[ci]));
+                         nintf_(1024.0f * ps_rvalue[ci]),
+                         nintf_(1024.0f * ps_gvalue[ci]),
+                         nintf_(1024.0f * ps_bvalue[ci]));
         } else {
             l = snprintf(instr, sizeof(instr), "%d G",
-                         nintf(1024.0f * ps_rvalue[ci]));
+                         nintf_(1024.0f * ps_rvalue[ci]));
         }
         ps_lasti = -1;
         goto buffer;
@@ -690,8 +684,8 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             return;
         } else {
             ps_npts--;
-            i0 = nintf(rbuf[0]);
-            j0 = nintf(rbuf[1]);
+            i0 = nintf_(rbuf[0]);
+            j0 = nintf_(rbuf[1]);
             if (ps_start) {
                 l = snprintf(instr, sizeof(instr), "%d %d BP", i0, j0);
                 ps_start = 0;
@@ -808,9 +802,9 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                 kmax = 3;
             for (i = 1; i <= n; i++) {
                 ci = (int)rbuf[i];
-                rgb[0] = nintf(255.0f * ps_rvalue[ci]);
-                rgb[1] = nintf(255.0f * ps_gvalue[ci]);
-                rgb[2] = nintf(255.0f * ps_bvalue[ci]);
+                rgb[0] = nintf_(255.0f * ps_rvalue[ci]);
+                rgb[1] = nintf_(255.0f * ps_gvalue[ci]);
+                rgb[2] = nintf_(255.0f * ps_bvalue[ci]);
                 for (k = 0; k < kmax; k++) {
                     high = rgb[k] / 16;
                     low = rgb[k] - 16 * high;
@@ -824,7 +818,7 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 
     case 28: /* Marker. */
         {
-            int nsym = nintf(rbuf[0]);
+            int nsym = nintf_(rbuf[0]);
             if (ps_marker[nsym] == 0) {
                 if (ps_lobuf > 0)
                     grps02_(&ps_ioerr, ps_file, ps_obuf, ps_lobuf);
@@ -851,8 +845,8 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                     grps02_(&ps_ioerr, ps_file, full, 24);
                 }
             }
-            i1 = nintf(rbuf[1]);
-            j1 = nintf(rbuf[2]);
+            i1 = nintf_(rbuf[1]);
+            j1 = nintf_(rbuf[2]);
             l = snprintf(instr, sizeof(instr), "%d %d M%d", i1, j1, nsym);
             ps_lasti = -1;
             bbxmin = (float)i1 - ps_mfac * (float)ps_rad[nsym];
@@ -867,7 +861,7 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         }
 
     case 29: /* Query color representation. */
-        ci = nintf(rbuf[0]);
+        ci = nintf_(rbuf[0]);
         *nbuf = 4;
         rbuf[1] = ps_rvalue[ci];
         rbuf[2] = ps_gvalue[ci];

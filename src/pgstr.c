@@ -2,6 +2,20 @@
  * Ports: src/grtrim.f, src/grtoup.f, src/gritoc.f, src/grctoi.f */
 #include "pgstr.h"
 
+#include <math.h>
+
+/* Fortran NINT: round to nearest, ties away from zero. */
+int nintf_(float v)
+{
+    return (int)(v >= 0.0f ? v + 0.5f : v - 0.5f);
+}
+
+/* Fortran SIGN(x, y): |x| with the sign of y (y >= 0 => +). */
+float fsign2(float x, float y)
+{
+    return y >= 0.0f ? fabsf(x) : -fabsf(x);
+}
+
 void pgstr_assign(char *dst, int dst_len, const char *src, int src_len)
 {
     int i, n = src_len < dst_len ? src_len : dst_len;

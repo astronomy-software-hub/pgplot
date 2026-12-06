@@ -26,6 +26,9 @@ extern "C" {
 
 /* ---- util (pgstr.c/pgsys.c) ---- */
 int   grtrim_(const char *s, int s_len);
+int   nintf_(float v);   /* Fortran NINT: round half away from zero */
+float fsign2(float x, float y); /* Fortran SIGN(x,y) */
+void  pgqcs_(const int *units, float *xch, float *ych);
 void  grtoup_(char *dst, const char *src, int dst_len, int src_len);
 int   gritoc_(const int *ival, char *str, int str_len);
 int   grctoi_(const char *s, int *ipos, int s_len);
@@ -229,6 +232,73 @@ void  pgptxt_(const float *x, const float *y, const float *angle,
               const float *fjust, const char *text, int text_len);
 void  pgnumb_(const int *mm, const int *pp, const int *form,
               char *string, int *nc, int string_len);
+void  pgenv_(const float *xmin, const float *xmax,
+             const float *ymin, const float *ymax,
+             const int *just, const int *axis);
+void  pgwnad_(const float *x1, const float *x2,
+              const float *y1, const float *y2);
+void  pgbox_(const char *xopt, const float *xtick, const int *nxsub,
+             const char *yopt, const float *ytick, const int *nysub,
+             int xopt_len, int yopt_len);
+void  pgbox1_(const float *xa, const float *xb, const float *xd,
+              int *i1, int *i2);
+float pgrnd_(const float *x, int *nsub);
+void  pgtikl_(const float *t, float *xl, float *yl);
+void  pgerr1_(const int *dir, const float *x, const float *y,
+              const float *e, const float *t);
+void  pgerrx_(const int *n, const float x1[], const float x2[],
+              const float y[], const float *t);
+void  pgerry_(const int *n, const float x[], const float y1[],
+              const float y2[], const float *t);
+void  pgerrb_(const int *dir, const int *n, const float x[],
+              const float y[], const float e[], const float *t);
+void  pghist_(const int *n, const float data[], const float *datmin,
+              const float *datmax, const int *nbin, const int *pgflag);
+float pghis1_(const float x[], const int *nelmx, const int *center,
+              const int *ixv);
+void  pghi2d_(const float data[], const int *nxv, const int *nyv,
+              const int *ix1, const int *ix2, const int *iy1,
+              const int *iy2, const float x[], const int *ioff,
+              const float *bias, const int *center, const float ylims[]);
+void  pgcirc_(const float *xcent, const float *ycent,
+              const float *radius);
+void  pgarro_(const float *x1, const float *y1,
+              const float *x2, const float *y2);
+void  pgbin_(const int *nbin, const float x[], const float data[],
+             const int *center);
+void  pgvect_(const float a[], const float b[], const int *idim,
+              const int *jdim, const int *i1, const int *i2,
+              const int *j1, const int *j2, const float *c,
+              const int *nc, const float tr[], const float *blank);
+void  pgfunx_(float (*fy)(const float *), const int *n,
+              const float *xmin, const float *xmax, const int *pgflag);
+void  pgfuny_(float (*fx)(const float *), const int *n,
+              const float *ymin, const float *ymax, const int *pgflag);
+void  pgfunt_(float (*fx)(const float *), float (*fy)(const float *),
+              const int *n, const float *tmin, const float *tmax,
+              const int *pgflag);
+void  pgiden_(void);
+void  pgldev_(void);
+void  pgsave_(void);
+void  pgunsa_(void);
+void  pgscrl_(const float *dx, const float *dy);
+void  pgshls_(const int *ci, const float *ch, const float *cl,
+              const float *cs);
+void  pgqcr_(const int *ci, float *cr, float *cg, float *cb);
+void  pgaxlg_(const char *opt, const float *x1, const float *y1,
+              const float *x2, const float *y2, const float *v1,
+              const float *v2, const float *step, const float *dmajl,
+              const float *dmajr, const float *fmin, const float *disp,
+              const float *orient, int opt_len);
+void  pgtick_(const float *x1, const float *y1, const float *x2,
+              const float *y2, const float *v, const float *tikl,
+              const float *tikr, const float *disp, const float *orient,
+              const char *str, int str_len);
+void  grscrl_(const int *dx, const int *dy);
+void  grxrgb_(const float *h, const float *l, const float *s,
+              float *r, float *g, float *b);
+void  grqcr_(const int *ci, float *cr, float *cg, float *cb);
+void  grmsg_(const char *text, int text_len);
 
 #ifdef __cplusplus
 }

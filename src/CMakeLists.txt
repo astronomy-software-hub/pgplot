@@ -61,6 +61,9 @@ set(PGPLOT_CORE_SOURCES
   grpckg/grfao.c
   grpckg/grskpb.c
   grpckg/grqdev.c
+  grpckg/grscrl.c
+  grpckg/grxrgb.c
+  grpckg/grqcr.c
   sys/gruser.c
   sys/grdate.c
   sys/grgcom.c
@@ -126,6 +129,15 @@ set(PGPLOT_CORE_SOURCES
   pg/pgeras.c
   pg/pgtext1.c
   pg/pgnumb.c
+  pg/pgqcs.c
+  pg/pgmsg.c
+  pg/pgenv.c
+  pg/pgbox.c
+  pg/pgbox1.c
+  pg/pgerr.c
+  pg/pghist.c
+  pg/pghi2d.c
+  pg/pgmisc2.c
   drivers/null/nuldriv.c
   drivers/ps/psdriv.c
   drivers/registry.c

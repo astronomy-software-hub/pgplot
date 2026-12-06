@@ -34,3 +34,9 @@
 - **验证（P4 硬验收门）**：test_pg.c 增加 PS 会话（四字体+转义序列文本、旋转/对齐、背景色、标记、pgnumb 8 格式、六向 pgmtxt、pglab），双库分别在 /ps 出图——归一化后 **PostScript 逐字节一致**
 - **修复**：gruser_ 漏设 *length（原源码截断误读）；snprintf 的 %% 折叠成单 %（BoundingBox/Pages/For/CreationDate 四处）；grexec MODE 推导 off-by-one（首个多槽驱动错位）；**ref 库缺字体**——对照脚本为其指定基线 grfont.dat 后文本笔画才可比（此前字形全部退化为空，是本次最大迷惑点）
 - **教训**：PGPLOT 转义串写进 C 字面量需双写反斜杠；Fortran 字符赋值的空格填充语义靠 pgstr_assign 保真；snprintf 格式串中的 % 要成对注意
+
+## 2026-12-06 — P5 进行中（批次 A）：环境/坐标轴/误差条/直方图族
+
+- **产出**：pgenv/pgwnad/pgbox(530 行全量)/pgbox1/pgrnd/pgqcs/pgtikl/pgerr1/pgerrx/pgerry/pgerrb/pghist/pghis1/pgcirc/pgarro/pgbin/pgvect/pgfunx/pgfuny/pgfunt/pgiden/pgldev/pgsave/pgunsa/pgscrl/pgshls/pgqcr/pgaxlg/pgtick/pghi2d；grpckg 层 grscrl/grxrgb/grqcr；grmsg。共享辅助：nintf_(NINT)/fsign2(SIGN)
+- **验证**：全量构建 + CTest 3/3；用 gfortran 编译原版 pgdemo1.f 链接新库——确认下一个缺口是 pgtbox（下批次）
+- **状态**：P5 剩余 = pgtbox 族(1450 行)/cont 族/gray-imag-ctab-wedg/像素仿真族/PNG 驱动/demo golden 门
