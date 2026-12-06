@@ -1,7 +1,7 @@
-# PGPLOT C99 重写设计方案
+# PGPLOT C11 重写设计方案
 
 > 源码：`pgplot-autotool 5.2.2-9`（Tim Pearson PGPLOT 5.2.2 的 autotools 移植版）
-> 目标：纯 C99 重写，API 双兼容（C 绑定 `cpg*` + Fortran ABI `pg*_`），CMake 管理，全部设备驱动
+> 目标：纯 C11 重写，API 双兼容（C 绑定 `cpg*` + Fortran ABI `pg*_`），CMake 管理，全部设备驱动
 > 新仓库：`astronomy-software-hub/pgplot/`（本目录）
 
 ---
@@ -98,7 +98,7 @@ pgplot/
 │   ├── grpckg/                 # gr*.c 98 个内部例程（1:1 映射原文件）（P2~P5）
 │   ├── pg/                     # pg*.c 141 个公开例程（1:1 映射原文件）（P2~P5）
 │   ├── fabi/                   # Fortran ABI 兼容层（pg*_ 符号 → 内部调用）（P8 收口）
-│   ├── sys/                    # GRDATE/GRUSER/终端 IO（原 sys/ 剩余部分的 C99 化）
+│   ├── sys/                    # GRDATE/GRUSER/终端 IO（原 sys/ 剩余部分的 C11 化）
 │   └── drivers/                # 驱动源码（编入 libpgplot）
 │       ├── registry.c          # 驱动注册表（替代生成 grexec.f；按原版顺序编号）✔ P1 空表
 │       ├── null/ ps/ png/ gif/ ppm/ wd/ cgm/ latex/ qms/ tek/ vt/ hpgl/ 打印机族.../
@@ -149,9 +149,9 @@ pgplot/
 
 **（d）不重载现代 C API**：本次不新增第三种 API（已确认仅双兼容），`pgplot.h` 仅作 Fortran ABI 的声明参考。
 
-### 4.2 Fortran → C99 语义翻译规则表
+### 4.2 Fortran → C11 语义翻译规则表
 
-| Fortran 构造 | 出现处 | C99 映射 |
+| Fortran 构造 | 出现处 | C11 映射 |
 |---|---|---|
 | REAL（隐式/显式）| 全库 | `float`（**禁止升为 double**，保证 golden 逐位可比）|
 | INTEGER | 全库 | `int`（32 位）|
@@ -232,7 +232,7 @@ typedef struct {
 
 | 组件 | 依赖 | 去依赖策略 |
 |---|---|---|
-| 核心（src/+sys/ 翻译）| 仅 libc + libm | 天然零依赖；原版的 libgfortran 运行时依赖随 C99 重写消失 |
+| 核心（src/+sys/ 翻译）| 仅 libc + libm | 天然零依赖；原版的 libgfortran 运行时依赖随 C11 重写消失 |
 | PS/NULL/CGM/LaTeX/QMS/PGMF/打印机族 | 无 | — |
 | GIF | 无 | 原版自带 LZW 实现，不用 giflib |
 | PPM/WD | 无 | — |
@@ -335,6 +335,6 @@ add_subdirectory(drivers) # 每驱动一个 OBJECT 库 → registry.c 汇总 →
 
 ## 8. 工作量预估
 
-- 翻译产出约 35k~45k 行 C99；
+- 翻译产出约 35k~45k 行 C11；
 - 机械性占比高（属性查询设置、驱动 switch、字符串处理），需人工判断的集中在：文本引擎、pgtbox、图像仿真路径、xwdriv；
 - 按 P1~P8 推进，P5 前的工作可在无交互环境下完全自动验证。

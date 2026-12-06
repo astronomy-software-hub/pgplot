@@ -1,4 +1,4 @@
-/* cpgplot.c -- C binding wrappers for PGPLOT (C99 rewrite).
+/* cpgplot.c -- C binding wrappers for PGPLOT (C11 rewrite).
  * Each cpgXXX() function is a thin wrapper that calls the underlying
  * Fortran-ABI pgXXX_() function with correct hidden string lengths.
  * Signatures match the original pgbind-generated cpgplot.c exactly. */

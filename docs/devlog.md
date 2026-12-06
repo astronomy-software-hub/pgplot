@@ -227,3 +227,10 @@
 - **内容**：公共 API 参考（英文）：110 个 `cpg*` 函数按 12 组（设备/视口/属性/图元/文字/坐标轴/误差棒/光标/直方图/等值线/图像/信息）列出签名与语义；另含文字转义表、单位约定、marker/线型/填充样式、Fortran ABI（符号、传址、隐藏长度、LOGICAL、回调）、驱动操作码与能力串、环境变量
 - **校验**：脚本比对 `include/pgplot/cpgplot.h` 的 110 个声明——全部覆盖且每个函数恰好一条签名条目
 - **索引**：docs/README.md、README.md、README.zh.md 增加 API 文档入口
+
+## 2026-12-06 — 构建标准从 C99 切换到 C11
+
+- **变更**：CMake `CMAKE_C_STANDARD 11`（保持 `C_EXTENSIONS OFF`，即严格 `-std=c11`）；项目文件、文档、pkg-config 描述与示例标题中的 "C99 rewrite" 同步改为 C11
+- **兼容性**：C11 是 C99 的超集，现有代码零修改即可编译；暂未使用 `_Static_assert`/`_Generic`/atomics 等 C11 新特性
+- **验证**：全量重编译，`compile_commands.json` 中 150 个编译单元全部为 `-std=c11`；CTest 4/4（fstr/font/pgmatch/native）
+- **说明**：devlog 历史条目保留当时的 C99 表述

@@ -1,8 +1,8 @@
-# PGPLOT (C99 rewrite)
+# PGPLOT (C11 rewrite)
 
 **English** | [中文](README.zh.md)
 
-A pure **C99 rewrite** of the PGPLOT graphics subroutine library, API-compatible with the original [PGPLOT 5.2.2](https://astro.caltech.edu/~tjp/pgplot/) (source baseline: [pgplot-autotool](https://github.com/djerius/pgplot-autotool) 5.2.2-9):
+A pure **C11 rewrite** of the PGPLOT graphics subroutine library, API-compatible with the original [PGPLOT 5.2.2](https://astro.caltech.edu/~tjp/pgplot/) (source baseline: [pgplot-autotool](https://github.com/djerius/pgplot-autotool) 5.2.2-9):
 
 - **C API**: 110 `cpg*` functions (`cpgplot.h`), signatures identical to the original
 - **Fortran API**: exports gfortran-ABI symbols (`pgline_`, `grclip_`, ...), so existing Fortran programs link against the new library **without changing a single line**
@@ -24,7 +24,7 @@ See [docs/DESIGN.md](docs/DESIGN.md) (architecture and technical decisions) and 
 
 ## Build & install
 
-Requirements: CMake ≥ 3.16, a C99 compiler. Optional: libpng (PNG driver), SDL2 (interactive window).
+Requirements: CMake ≥ 3.16, a C11 compiler. Optional: libpng (PNG driver), SDL2 (interactive window).
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release

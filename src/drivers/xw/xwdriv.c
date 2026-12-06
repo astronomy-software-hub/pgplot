@@ -1,4 +1,4 @@
-/* xwdriv.c -- PGPLOT X11 (XWINDOW / XSERVE) driver for the C99
+/* xwdriv.c -- PGPLOT X11 (XWINDOW / XSERVE) driver for the C11
  * rewrite.
  *
  * Compatible with the original /XWINDOW device type: Xlib only,

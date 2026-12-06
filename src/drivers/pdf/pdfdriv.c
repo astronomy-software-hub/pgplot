@@ -1,6 +1,6 @@
 /* pdfdriv.c -- PGPLOT native PDF driver (PDF 1.4).
  *
- * New in the C99 rewrite (the original PGPLOT only produces
+ * New in the C11 rewrite (the original PGPLOT only produces
  * PostScript). Emits a vector PDF whose drawing model mirrors the
  * PostScript driver: content is written in device units (1/1000 inch)
  * under a single 0.072 scale matrix, so all text (Hershey strokes) and

@@ -27,7 +27,7 @@ int main(int argc, char **argv)
     /* Square viewport, world coordinates [0,2*pi] x [-1.2,1.2]. */
     cpgpap(6.0f, 1.0f);
     cpgenv(0.0f, TWOPI, -1.2f, 1.2f, 0, 0);
-    cpglab("x", "sin(x)", "PGPLOT C99 rewrite: a simple line plot");
+    cpglab("x", "sin(x)", "PGPLOT C11 rewrite: a simple line plot");
 
     for (i = 0; i < NPTS; i++) {
         x[i] = TWOPI * (float)i / (float)(NPTS - 1);

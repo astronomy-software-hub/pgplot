@@ -1,4 +1,4 @@
-# PGPLOT -- C99 rewrite of PGPLOT 5.2.2 (API compatible: cpg* + Fortran ABI).
+# PGPLOT -- C11 rewrite of PGPLOT 5.2.2 (API compatible: cpg* + Fortran ABI).
 # See DESIGN.md for the architecture and phase plan.
 cmake_minimum_required(VERSION 3.16)
 
@@ -8,7 +8,7 @@ include(GNUInstallDirs)
 include(CTest)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 

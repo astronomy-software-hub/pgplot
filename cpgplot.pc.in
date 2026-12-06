@@ -4,7 +4,7 @@ libdir=${exec_prefix}/@CMAKE_INSTALL_LIBDIR@
 includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/pgplot
 
 Name: cpgplot
-Description: PGPLOT C binding (C99 rewrite)
+Description: PGPLOT C binding (C11 rewrite)
 Version: @PROJECT_VERSION@
 Requires: pgplot
 Libs: -L${libdir} -lcpgplot

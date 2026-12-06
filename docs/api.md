@@ -1,6 +1,6 @@
 # PGPLOT API reference
 
-This document describes the public interface of the C99 rewrite of
+This document describes the public interface of the C11 rewrite of
 PGPLOT.  Function names, prototypes and semantics follow PGPLOT 5.2.2,
 so programs written against the original library build and run
 unchanged.  For the full historical description of every routine see

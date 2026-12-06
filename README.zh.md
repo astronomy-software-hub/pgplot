@@ -1,8 +1,8 @@
-# PGPLOT（C99 重写版）
+# PGPLOT（C11 重写版）
 
 [English](README.md) | **中文**
 
-PGPLOT 图形子程序库的 **纯 C99 重写**，API 与原版 [PGPLOT 5.2.2](https://astro.caltech.edu/~tjp/pgplot/)（源码基线：[pgplot-autotool](https://github.com/djerius/pgplot-autotool) 5.2.2-9）兼容：
+PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](https://astro.caltech.edu/~tjp/pgplot/)（源码基线：[pgplot-autotool](https://github.com/djerius/pgplot-autotool) 5.2.2-9）兼容：
 
 - **C 接口**：110 个 `cpg*` 函数（`cpgplot.h`），签名与原版逐一致
 - **Fortran 接口**：导出 gfortran ABI 符号（`pgline_`、`grclip_` 等），现有 Fortran 程序**不改一行代码**即可链接
@@ -24,7 +24,7 @@ PGPLOT 图形子程序库的 **纯 C99 重写**，API 与原版 [PGPLOT 5.2.2](h
 
 ## 构建与安装
 
-依赖：CMake ≥ 3.16、C99 编译器。可选：libpng（PNG 驱动）、SDL2（交互窗口）、X11。
+依赖：CMake ≥ 3.16、C11 编译器。可选：libpng（PNG 驱动）、SDL2（交互窗口）、X11。
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release

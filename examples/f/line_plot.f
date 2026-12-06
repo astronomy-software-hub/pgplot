@@ -1,5 +1,5 @@
 C     LINE_PLOT.F -- same sine curve as the C example, written in
-C     Fortran and linked against the C99 library through its Fortran
+C     Fortran and linked against the C11 library through its Fortran
 C     ABI (no source changes are needed for existing programs).
 C
 C     Usage: example_f_line_plot [device]     (default /ps)
@@ -25,7 +25,7 @@ C     Read the device name from the command line.
 
       CALL PGPAP(6.0, 1.0)
       CALL PGENV(0.0, TWOPI, -1.2, 1.2, 0, 0)
-      CALL PGLAB('x', 'sin(x)', 'PGPLOT C99 rewrite: Fortran example')
+      CALL PGLAB('x', 'sin(x)', 'PGPLOT C11 rewrite: Fortran example')
 
       DO 10 I = 1, NPTS
          X(I) = TWOPI * REAL(I-1) / REAL(NPTS-1)
