@@ -126,3 +126,9 @@
 
 - 新 README：项目定位（C99 重写 + 双 API 兼容）、验证状态表、构建/安装、CMake 选项、C 与 Fortran 用法示例、设备列表、环境变量、目录结构、参考链接、许可说明
 - 修正提交 652d0a0：删除误提交的 demo 对比临时文件（na/nn/ra/rn.txt，源自 3d1fde5 的 git add -A）
+
+## 2026-12-06 — examples/ 示例程序 + 图像路径修复
+
+- **示例**（`examples/`）：5 个 C 示例（line_plot/contour/image/histogram/window，覆盖 cpg* 常用 API）+ 2 个 Fortran 示例（line_plot/scatter，验证 Fortran ABI 免改链接）；均接受 argv[1] 设备名（默认 /ps），可无头跑 /ps /png /null；CMake 选项 PGPLOT_BUILD_EXAMPLES（默认 ON），无 Fortran 编译器时自动跳过 Fortran 示例
+- **修复**（写示例时暴露）：pgctab 简化实现错误（把控制点电平当色号）→ 忠实移植；pgwedg 简化实现 → 忠实移植（字符单位定位 + PGIMAG 渐变 + 标注）；grimg1 转换公式缺 ABS/else 分支；grimg2 是残桩（越界写且从不派发）→ 忠实移植（每屏幕行一次 op26）；PNG 驱动所有 pixmap 写加边界检查（cpgwedg 画到视图面外时原会 SIGSEGV）
+- **验证**：全部 7 个示例 /ps 与 /png 输出正常（example_image 的 op26 调用 338 次）；CTest 3/3、pgmatch 双对照全绿、demo1 仅剩已知 pgex13 浮点差异
