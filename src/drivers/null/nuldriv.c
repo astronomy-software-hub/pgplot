@@ -19,7 +19,7 @@
 #define NU_NOPCOD 29
 
 static const char *nu_lab[NU_NOPCOD] = {
-    "qdev    ", "qmaxsize", "qscale  ", "capab   ",
+    "qdev    ", "qmaxsize", "qscale  ", "qcapab  ",
     "qdefnam ", "qdefsize", "qmisc   ", "select  ",
     "open    ", "close   ", "beginpic", "line    ",
     "dot     ", "endpic  ", "set CI  ", "flush   ",
@@ -49,7 +49,8 @@ static void grnu00_(int ifunc, int state)
     int l;
     grfao_("++ internal error: driver in state # for opcode #", &l, msg,
            &state, &ifunc, (const int[]){0}, (const int[]){0},
-           49, (int)sizeof(msg));
+           (int)strlen("++ internal error: driver in state # for opcode #"),
+           (int)sizeof(msg));
     grwarn_(msg, l);
 }
 
@@ -122,7 +123,8 @@ void nuldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 8: /* Select plot. */
         i = (int)(rbuf[1] + 0.5f) - 67890;
         if (i < 1 || i > NU_MAXDEV) {
-            grwarn_("internal error: NULL opcode 8", 29);
+            grwarn_("internal error: NULL opcode 8",
+                (int)strlen("internal error: NULL opcode 8"));
         } else if (nu_state[i] > 0) {
             nu_active = i;
         } else {
@@ -139,8 +141,9 @@ void nuldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             }
         }
         if (nu_debug)
-            grwarn_("09 Open workstation", 18);
-        grwarn_("maximum number of devices of type NULL exceeded", 47);
+            grwarn_("09 Open workstation", (int)strlen("09 Open workstation"));
+        grwarn_("maximum number of devices of type NULL exceeded",
+                (int)strlen("maximum number of devices of type NULL exceeded"));
         rbuf[0] = 0.0f;
         rbuf[1] = 0.0f;
         *nbuf = 2;
@@ -164,7 +167,9 @@ void nuldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             int l, dev = nu_active;
             grfao_("09 Open workstation: device #", &l, text,
                    &dev, (const int[]){0}, (const int[]){0},
-                   (const int[]){0}, 28, (int)sizeof(text));
+                   (const int[]){0},
+                   (int)strlen("09 Open workstation: device #"),
+                   (int)sizeof(text));
             grwarn_(text, l);
         }
         return;
@@ -178,9 +183,12 @@ void nuldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             int l, dev = nu_active;
             grfao_("10 Close workstation: device #", &l, text,
                    &dev, (const int[]){0}, (const int[]){0},
-                   (const int[]){0}, 29, (int)sizeof(text));
+                   (const int[]){0},
+                   (int)strlen("10 Close workstation: device #"),
+                   (int)sizeof(text));
             grwarn_(text, l);
-            grwarn_("Device driver calls:", 19);
+            grwarn_("Device driver calls:",
+                    (int)strlen("Device driver calls:"));
             for (i = 1; i <= NU_NOPCOD; i++) {
                 if (nu_count[i - 1] > 0) {
                     char line[40];
@@ -202,7 +210,8 @@ void nuldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             int l, np = nu_npic[nu_active], dev = nu_active;
             grfao_("11   Begin picture # on device #", &l, text,
                    &np, &dev, (const int[]){0}, (const int[]){0},
-                   31, (int)sizeof(text));
+                   (int)strlen("11   Begin picture # on device #"),
+                   (int)sizeof(text));
             grwarn_(text, l);
         }
         return;
@@ -221,7 +230,8 @@ void nuldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             int l, np = nu_npic[nu_active], dev = nu_active;
             grfao_("14   End picture   # on device #", &l, text,
                    &np, &dev, (const int[]){0}, (const int[]){0},
-                   31, (int)sizeof(text));
+                   (int)strlen("14   End picture   # on device #"),
+                   (int)sizeof(text));
             grwarn_(text, l);
         }
         return;
