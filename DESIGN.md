@@ -107,7 +107,7 @@ pgplot/
 │       ├── xdisp/              # x2driv + figdisp_comm
 │       ├── widget/             # xmotif/xathena/xtk/ptk（可选库）
 │       └── servers/            # pgxwin_server、(pgdisp → 顶层独立目标)
-├── cpg/                        # cpg*.c 110 个 C 绑定（手写，以原版生成物为参照）→ libcpgplot
+│   ├── cpg/                    # cpgplot.c 110 个 C 绑定（手写，编入 libpgplot，见 §3.2）
 ├── data/rgb.txt                # 738 行颜色名库 ✔ P1
 ├── examples/                   # pgdemo1~17 的 C 版 + cpgdemo + demo runner 脚本
 └── tests/                      # 单元测试（✔ P1：fstr/font）+ golden 对照工具、符号表检查
@@ -118,7 +118,7 @@ pgplot/
 | 产物 | 说明 |
 |---|---|
 | `libpgplot.so/.a` | 全部核心 + 驱动；导出全部 `pg*_`、`gr*_`（含内部，与原版一致）|
-| `libcpgplot.so/.a` | 110 个 `cpg*` 包装（原版为独立库，保持两库布局）|
+| `libcpgplot.so`（符号链接）| 110 个 `cpg*` 包装已编入 `libpgplot`；安装时创建 `libcpgplot.so → libpgplot.so.0` 兼容链接，旧式 `-lcpgplot -lpgplot` 构建脚本无需修改 |
 | `pgxwin_server` | /xw 持久窗口服务器 |
 | `pgdisp` | /XDISP 服务器（X11 可用时）|
 | `grfont.dat` `rgb.txt` | 数据文件，装到 `CMAKE_INSTALL_LIBEXECDIR/pgplot/`（对齐原版 libexecdir 约定）|
@@ -263,7 +263,7 @@ option(PGPLOT_BUILD_EXAMPLES "示例与回归" ON)
 configure_file(pgplot_config.h.in pgplot_config.h @ONLY)  # 版本号/默认数据路径/驱动开关
 add_subdirectory(fonts)   # 产出 grfont_data.c（自定义命令）+ grfont.dat（安装件）
 add_subdirectory(drivers) # 每驱动一个 OBJECT 库 → registry.c 汇总 → libpgplot
-add_subdirectory(cpg)     # libcpgplot 独立目标
+│   # cpg* 编入 libpgplot；安装期创建 libcpgplot.so 兼容符号链接
 # pkg-config：configure_file(pgplot.pc.in) —— 不再含 FLIBS
 # CTest：pgdemo1~17 × {null,ps,png} 三设备 golden 对比
 ```
