@@ -54,16 +54,17 @@ int main(int argc, char **argv)
             count[k] += 1.0f;
     }
 
-    cpgenv(datmin, datmax, 0.0f, 1.15f * 220.0f, 0, 0);
-    cpglab("value", "count", "Histogram (CPGHIST) with error bars (CPGERRB)");
+    /* NOTE: cpghist with pgflag even calls cpgenv itself (starting a
+     * new page), so call it FIRST; a user cpgenv before it would flush
+     * an extra empty page. */
     cpgsci(4);
     cpghist(NDATA, data, datmin, datmax, NBIN, 0);
     cpgsci(2);
-
     for (b = 0; b < NBIN; b++)
         err[b] = sqrtf(count[b] > 0.0f ? count[b] : 1.0f);
     cpgerrb(2, NBIN, xmid, count, err, 0.0f);   /* upward bars only */
     cpgsci(1);
+    cpglab("value", "count", "Histogram (CPGHIST) with error bars (CPGERRB)");
 
     printf("sample mean = %.3f  variance = %.3f\n", mean, var);
 

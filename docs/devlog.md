@@ -139,3 +139,10 @@
 - **修复 1**：pg_font_read_file 现同时支持两种格式——PGFT（magic 检测）与原版 Fortran 非格式化记录（reclen=66012 检测，小端）。用户文件加载后与内置数据逐元素一致（含 26732 字有效 BUFFER 区）
 - **修复 2**：环境变量策略——PGPLOT_FONT 显式指定但读取失败仍警告；仅 PGPLOT_DIR 且目录中无字体文件时**静默**回退内嵌数据（内嵌是本重写版的默认字体）
 - **验证**：4 种环境组合矩阵全部符合预期（用户环境 0 警告；显式无效路径警告；有效目录正常加载）；CTest 3/3、pgmatch 双对照全绿
+
+## 2026-12-06 — 示例：histogram 双页问题修复
+
+- **现象**：example_histogram /png 生成 pgplot.png 与 pgplot.png_2 两张图
+- **原因**：示例先调用 cpgenv，而 cpghist(pgflag=0) 内部又会调 cpgenv（换页），第一页（仅坐标框）被提前写出——这是 PGPLOT 的正确多页行为，属于示例写法问题
+- **修复**：示例改为先调 cpghist（由其内部 pgenv 建坐标系），再画误差棒与标注；输出恢复单张图片
+- **备忘**：PGHIST/PGHIST 类调用 cpgenv 的例程（pgflag 为偶数时）不要再在其前面调 cpgenv
