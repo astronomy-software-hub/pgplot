@@ -24,19 +24,18 @@ void grexec_(const int *idev, const int *ifunc, float *rbuf, int *nbuf,
         grwarn_(msg, ml);
         return;
     }
-    /* Variant selector: slot position within drivers sharing a driver
-     * function (the generated table passed an explicit constant per
-     * slot; we derive it from the registry). */
+    /* Variant selector: 1-based position within the run of consecutive
+     * slots sharing this driver function (the generated table passed an
+     * explicit constant per slot; we derive it from the registry). */
     {
         const pg_driver *self = pg_driver_table[*idev - 1];
-        int i, base = 1;
-        mode = 1;
-        for (i = *idev - 1; i >= 0; i--) {
+        int i, base = 0;
+        for (i = *idev - 2; i >= 0; i--) {
             if (pg_driver_table[i]->fn != self->fn)
                 break;
             base++;
         }
-        mode = base;
+        mode = base + 1;
     }
     pg_driver_table[*idev - 1]->fn(ifunc, rbuf, nbuf, chr, lchr,
                                    chr_cap, &mode);
