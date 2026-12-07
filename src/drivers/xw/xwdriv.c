@@ -59,6 +59,11 @@ typedef struct xw_dev {
     int npages;
     int fnpts, fptgot;  /* polygon fill state (opcode 20) */
     float fvx[256], fvy[256];
+    /* Damage rectangle (window pixels, y down) accumulated since the
+     * last upload.  GRTERM is called after every drawing primitive,
+     * so pushing the whole frame each time dominates interactive
+     * drawing; a flush now transfers only what changed. */
+    int dmg_valid, dmg_x0, dmg_y0, dmg_x1, dmg_y1;
 } xw_dev;
 
 static xw_dev *xw_devs[XW_MAXDEV];
@@ -83,41 +88,56 @@ static void xw_init(void)
         xw_devs[i] = NULL;
 }
 
-/* Push the engine buffer to the window as a ZPixmap XImage.  The
- * image keeps its own packed data (bytes B,G,R,pad for LSB-first
- * TrueColor); rebuilt whenever the buffer size changes. */
-static void xw_push_image(xw_dev *dev)
+/* Ensure the ZPixmap XImage matches the engine buffer size. */
+static int xw_ensure_image(xw_dev *dev)
 {
     Visual *vis = DefaultVisual(dev->display, dev->screen);
-    unsigned long rmask = vis->red_mask, gmask = vis->green_mask,
-                  bmask = vis->blue_mask;
-    int i, x, y;
-    unsigned char *dst;
-    int rr, gg, bb;
 
     if (dev->img != NULL &&
         (dev->img->width != dev->rc.w || dev->img->height != dev->rc.h)) {
         XDestroyImage(dev->img);
         dev->img = NULL;
     }
-    if (dev->img == NULL) {
-        dev->img = XCreateImage(dev->display, vis,
-                                (unsigned)DefaultDepth(dev->display,
-                                                       dev->screen),
-                                ZPixmap, 0, NULL,
-                                (unsigned)dev->rc.w, (unsigned)dev->rc.h,
-                                32, 0);
-        if (dev->img == NULL)
-            return;
-        dev->img->data = malloc(dev->img->bytes_per_line *
-                                (size_t)dev->rc.h);
-        if (dev->img->data == NULL) {
-            XDestroyImage(dev->img);
-            dev->img = NULL;
-            return;
-        }
-        dev->img->byte_order = LSBFirst;
+    if (dev->img != NULL)
+        return 1;
+    dev->img = XCreateImage(dev->display, vis,
+                            (unsigned)DefaultDepth(dev->display,
+                                                   dev->screen),
+                            ZPixmap, 0, NULL,
+                            (unsigned)dev->rc.w, (unsigned)dev->rc.h,
+                            32, 0);
+    if (dev->img == NULL)
+        return 0;
+    dev->img->data = malloc(dev->img->bytes_per_line *
+                            (size_t)dev->rc.h);
+    if (dev->img->data == NULL) {
+        XDestroyImage(dev->img);
+        dev->img = NULL;
+        return 0;
     }
+    dev->img->byte_order = LSBFirst;
+    return 1;
+}
+
+/* Upload an axis-aligned rectangle of the engine buffer.  Only the
+ * pixels XPutImage will read are converted, so a small change costs a
+ * small transfer even though the retained frame is full-size. */
+static void xw_push_rect(xw_dev *dev, int x0, int y0, int x1, int y1)
+{
+    Visual *vis = DefaultVisual(dev->display, dev->screen);
+    unsigned long rmask = vis->red_mask, gmask = vis->green_mask,
+                  bmask = vis->blue_mask;
+    int i, x, y;
+    int rr, gg, bb;
+
+    if (!xw_ensure_image(dev))
+        return;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > dev->rc.w - 1) x1 = dev->rc.w - 1;
+    if (y1 > dev->rc.h - 1) y1 = dev->rc.h - 1;
+    if (x0 > x1 || y0 > y1)
+        return;
     /* Channel shifts come from the visual masks and are recomputed on
      * every push: they only exist inside this function, and skipping
      * the scan made later pushes shift by the uninitialized value.
@@ -132,13 +152,15 @@ static void xw_push_image(xw_dev *dev)
     if (rr < 0) rr = 16;
     if (gg < 0) gg = 8;
     if (bb < 0) bb = 0;
-    dst = (unsigned char *)dev->img->data;
-    for (y = 0; y < dev->rc.h; y++) {
+    for (y = y0; y <= y1; y++) {
         /* engine row 0 is at the bottom; image rows start at top */
-        const unsigned char *src =
+        const unsigned char *srcrow =
             &dev->rc.px[(size_t)(dev->rc.h - 1 - y) * dev->rc.w * 4];
-        unsigned char *out = dst + (size_t)y * dev->img->bytes_per_line;
-        for (x = 0; x < dev->rc.w; x++, src += 4, out += 4) {
+        unsigned char *out = (unsigned char *)dev->img->data +
+                             (size_t)y * dev->img->bytes_per_line +
+                             (size_t)x0 * 4;
+        for (x = x0; x <= x1; x++, out += 4) {
+            const unsigned char *src = srcrow + (size_t)x * 4;
             unsigned long pix = ((unsigned long)src[0] << rr) |
                                 ((unsigned long)src[1] << gg) |
                                 ((unsigned long)src[2] << bb);
@@ -150,8 +172,64 @@ static void xw_push_image(xw_dev *dev)
     }
     XPutImage(dev->display, dev->window, DefaultGC(dev->display,
                                                    dev->screen),
-              dev->img, 0, 0, 0, 0, (unsigned)dev->rc.w,
-              (unsigned)dev->rc.h);
+              dev->img, x0, y0, x0, y0,
+              (unsigned)(x1 - x0 + 1), (unsigned)(y1 - y0 + 1));
+}
+
+/* Push the whole engine buffer (repaint/expose/full refresh). */
+static void xw_push_image(xw_dev *dev)
+{
+    xw_push_rect(dev, 0, 0, dev->rc.w - 1, dev->rc.h - 1);
+    dev->dmg_valid = 0;
+}
+
+/* Add a rectangle of device coordinates (y up) to the damage region. */
+static void xw_damage(xw_dev *dev, float x0, float y0, float x1, float y1,
+                      float margin)
+{
+    int ix0, iy0, ix1, iy1;
+    float t;
+
+    if (dev == NULL || dev->rc.px == NULL || !dev->open)
+        return;
+    if (x0 > x1) { t = x0; x0 = x1; x1 = t; }
+    if (y0 > y1) { t = y0; y0 = y1; y1 = t; }
+    ix0 = (int)floorf(x0 - margin);
+    ix1 = (int)ceilf(x1 + margin);
+    /* device y up -> image row (top-down) */
+    iy0 = (int)floorf((float)(dev->rc.h - 1) - (y1 + margin));
+    iy1 = (int)ceilf((float)(dev->rc.h - 1) - (y0 - margin));
+    if (ix0 < 0) ix0 = 0;
+    if (iy0 < 0) iy0 = 0;
+    if (ix1 > dev->rc.w - 1) ix1 = dev->rc.w - 1;
+    if (iy1 > dev->rc.h - 1) iy1 = dev->rc.h - 1;
+    if (ix0 > ix1 || iy0 > iy1)
+        return;
+    if (!dev->dmg_valid) {
+        dev->dmg_x0 = ix0;
+        dev->dmg_y0 = iy0;
+        dev->dmg_x1 = ix1;
+        dev->dmg_y1 = iy1;
+        dev->dmg_valid = 1;
+    } else {
+        if (ix0 < dev->dmg_x0) dev->dmg_x0 = ix0;
+        if (iy0 < dev->dmg_y0) dev->dmg_y0 = iy0;
+        if (ix1 > dev->dmg_x1) dev->dmg_x1 = ix1;
+        if (iy1 > dev->dmg_y1) dev->dmg_y1 = iy1;
+    }
+}
+
+/* Flush only the accumulated damage (opcode 16). */
+static void xw_flush_damage(xw_dev *dev)
+{
+    if (dev == NULL || dev->bad_device || !dev->open)
+        return;
+    if (dev->dmg_valid) {
+        xw_push_rect(dev, dev->dmg_x0, dev->dmg_y0,
+                     dev->dmg_x1, dev->dmg_y1);
+        dev->dmg_valid = 0;
+    }
+    XFlush(dev->display);
 }
 
 /* Copy the engine buffer to the window. */
@@ -755,13 +833,19 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 12: /* Draw line */
-        if (dev && dev->rc.px && !dev->bad_device)
+        if (dev && dev->rc.px && !dev->bad_device) {
             pnr_stroke(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
+            xw_damage(dev, rbuf[0], rbuf[1], rbuf[2], rbuf[3],
+                      dev->rc.lw_px * 0.5f + 2.0f);
+        }
         return;
 
     case 13: /* Draw dot */
-        if (dev && dev->rc.px && !dev->bad_device)
+        if (dev && dev->rc.px && !dev->bad_device) {
             pnr_dot(&dev->rc, rbuf[0], rbuf[1]);
+            xw_damage(dev, rbuf[0], rbuf[1], rbuf[0], rbuf[1],
+                      dev->rc.lw_px * 0.5f + 2.0f);
+        }
         return;
 
     case 14: /* End picture */
@@ -782,7 +866,7 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                 if (ev.type == Expose)
                     xw_update(dev);
             }
-            xw_update(dev);
+            xw_flush_damage(dev);
         }
         return;
 
@@ -814,7 +898,17 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         dev->fvy[dev->fptgot] = rbuf[1];
         dev->fptgot++;
         if (dev->fptgot >= dev->fnpts) {
+            int k;
+            float xmin = dev->fvx[0], xmax = dev->fvx[0];
+            float ymin = dev->fvy[0], ymax = dev->fvy[0];
             pnr_fill_polygon(&dev->rc, dev->fnpts, dev->fvx, dev->fvy);
+            for (k = 1; k < dev->fnpts; k++) {
+                if (dev->fvx[k] < xmin) xmin = dev->fvx[k];
+                if (dev->fvx[k] > xmax) xmax = dev->fvx[k];
+                if (dev->fvy[k] < ymin) ymin = dev->fvy[k];
+                if (dev->fvy[k] > ymax) ymax = dev->fvy[k];
+            }
+            xw_damage(dev, xmin, ymin, xmax, ymax, 2.0f);
             dev->fnpts = 0;
             dev->fptgot = 0;
         }
@@ -836,8 +930,10 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 24: /* Rectangle fill */
-        if (dev && dev->rc.px)
+        if (dev && dev->rc.px) {
             pnr_fill_rect(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
+            xw_damage(dev, rbuf[0], rbuf[1], rbuf[2], rbuf[3], 2.0f);
+        }
         return;
 
     case 26: { /* Line of pixels */
@@ -850,6 +946,9 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             for (i = 0; i < *nbuf - 2; i++)
                 pnr_put_pixel(&dev->rc, x + i, y,
                               nintf_(rbuf[i + 2]));
+            if (*nbuf > 2)
+                xw_damage(dev, (float)x, (float)y,
+                          (float)(x + *nbuf - 3), (float)y, 2.0f);
         }
         return;
     }
@@ -926,6 +1025,14 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                                 rbuf[2], rbuf[3]);
         if (adv <= 0.0f)
             return;
+        {
+            /* Mark the glyph's advance segment plus a generous margin
+             * for ascenders/descenders and italic overhang. */
+            float rad = rbuf[2] * 0.0174532925199433f;
+            float dx = adv * cosf(rad), dy = adv * sinf(rad);
+            xw_damage(dev, rbuf[0], rbuf[1], rbuf[0] + dx, rbuf[1] + dy,
+                      rbuf[3] * 1.5f + 4.0f);
+        }
         rbuf[0] = adv;
         *nbuf = 1;
         return;
