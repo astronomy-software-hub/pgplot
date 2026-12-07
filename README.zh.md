@@ -24,7 +24,15 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 
 ## 构建与安装
 
-依赖：CMake ≥ 3.16、C11 编译器。可选：libpng（PNG 驱动）、SDL2（交互窗口）、X11。
+依赖：CMake ≥ 3.16、C11 编译器。可选：libpng（PNG 驱动）、SDL2（交互窗口）、X11（X11 驱动）、FreeType（PNG/SDL/XW 轮廓文字）。
+
+Debian/Ubuntu 安装可选依赖：
+
+```bash
+sudo apt install libpng-dev libsdl2-dev libx11-dev libfreetype-dev
+```
+
+各项均可选——缺失时 CMake 自动关闭对应驱动。如需编译 Fortran 示例，另装 `gfortran`。
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release

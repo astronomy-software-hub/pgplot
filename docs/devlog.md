@@ -243,3 +243,7 @@
 - **基线**：/tmp/pgplot-ref 再次被系统清理，按 P0 流程重建（bootstrap + configure + make，build → src 布局对齐 run_pg_match.sh 路径）
 - **验证**：无 FreeType 环境 configure/generate/build 全绿；CTest 4/4（fstr/font/pgmatch/native）在新旧两个 build 树均通过；example_fonts/example_contour /pdf 冒烟正常
 - **备注**：本机未装 freetype dev，已找到分支（PN_HAVE_FREETYPE）未编译验证；如需启用 PNG/SDL/XW 轮廓文字：`sudo apt install libfreetype-dev` 后重新 configure
+
+## 2026-12-07 — README 补充可选依赖安装命令
+
+- **变更**：README/README.zh 构建一节加入 Debian/Ubuntu 依赖安装命令（libpng-dev / libsdl2-dev / libx11-dev / libfreetype-dev），说明缺失时 CMake 自动关闭对应驱动、gfortran 仅供 Fortran 示例

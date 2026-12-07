@@ -24,7 +24,16 @@ See [docs/DESIGN.md](docs/DESIGN.md) (architecture and technical decisions) and 
 
 ## Build & install
 
-Requirements: CMake ≥ 3.16, a C11 compiler. Optional: libpng (PNG driver), SDL2 (interactive window).
+Requirements: CMake ≥ 3.16, a C11 compiler. Optional: libpng (PNG driver), SDL2 (interactive window), libX11 (X11 drivers), FreeType (outline text for PNG/SDL/XW).
+
+Debian/Ubuntu: install the optional dependencies with
+
+```bash
+sudo apt install libpng-dev libsdl2-dev libx11-dev libfreetype-dev
+```
+
+Each one is optional — CMake auto-disables the corresponding driver when
+it is missing. For the Fortran examples also install `gfortran`.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
