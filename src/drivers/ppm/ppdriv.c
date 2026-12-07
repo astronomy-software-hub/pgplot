@@ -1,13 +1,16 @@
 /* ppdriv.c -- PGPLOT PPM (Portable Pixel Map, P6) driver.
- * Port of drivers/ppdriv.f.in.
+ * Port of drivers/ppdriv.f.in; rendering through the shared analytic-
+ * coverage engine (raster_aa.h).
  *
- * Devices: /PPM (landscape, default 850x680) and /VPPM (portrait).
+ * Devices: /PPM (landscape, default 1700x1360) and /VPPM (portrait).
  * Default file pgplot.ppm; a '#' in the device name is replaced by the
  * page number; later pages otherwise become name_N (via the 'pgplot#'
  * fallback when the name has no '#').
  * Environment: PGPLOT_PPM_WIDTH / PGPLOT_PPM_HEIGHT (pixels, >= 8).
- * Nominal resolution 85 pixels/inch. Colour indices 0..255 accepted;
- * palette changes affect subsequently drawn pixels only.
+ * Resolution model: dpi = 170 * width/1700, so the plot's physical
+ * width stays 10 inches whatever the pixel dimensions.  Line widths,
+ * polygon fill and dashes go through the analytic engine (native thick
+ * lines, capability 'T'); text stays Hershey strokes.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,10 +19,14 @@
 
 #include "pgprot.h"
 #include "pgstr.h"
+#include "../raster_aa.h"
 
-#define PP_DWD 850
-#define PP_DHT 680
+#define PP_DWD 1700
+#define PP_DHT 1360
+#define PP_BASE_WIDTH  1700
+#define PP_BASE_DPI    170.0f
 #define PP_MAXCOLORS 256
+#define PP_CAPABILITIES "HNNATRPNYNNN"
 
 static const char *pp_ltype =
     "PPM   (Portable Pixel Map file, landscape orientation)";
@@ -28,15 +35,17 @@ static const char *pp_ptype =
 static const char *pp_defnam = "pgplot.ppm";
 
 static FILE *pp_unit;
-static int   pp_ic, pp_cval;
-static int   pp_ctable[PP_MAXCOLORS][3];
-static int   pp_bx, pp_by;
-static int  *pp_pixmap;         /* RGB packed: r + 256*(g + 256*b) */
+static pnr_ctx pp_rc;
 static int   pp_npict;
 static int   pp_state;
 static char  pp_filenm[128];
 static int   pp_filenmlen;
 static int   pp_first = 1;
+static float pp_dpi = PP_BASE_DPI;
+
+/* Polygon fill state (GRFA contract, opcode 20). */
+static int   pp_npts, pp_ptgot;
+static float pp_vx[256], pp_vy[256];
 
 static void pp_init(void)
 {
@@ -52,13 +61,12 @@ static void pp_init(void)
     if (!pp_first)
         return;
     pp_first = 0;
-    for (i = 0; i < 16; i++) {
-        pp_ctable[i][0] = cdeflt[i][0];
-        pp_ctable[i][1] = cdeflt[i][1];
-        pp_ctable[i][2] = cdeflt[i][2];
-    }
+    for (i = 0; i < 16; i++)
+        pnr_set_crep(&pp_rc, i, cdeflt[i][0] / 255.0f,
+                     cdeflt[i][1] / 255.0f, cdeflt[i][2] / 255.0f);
     for (i = 16; i < PP_MAXCOLORS; i++)
-        pp_ctable[i][0] = pp_ctable[i][1] = pp_ctable[i][2] = 128;
+        pnr_set_crep(&pp_rc, i, 128.0f / 255.0f, 128.0f / 255.0f,
+                     128.0f / 255.0f);
 }
 
 /* Name for page NP: '#' -> page number; otherwise "_N" appended;
@@ -66,7 +74,6 @@ static void pp_init(void)
 static void pp_page_name(int np, char *out, int outsz)
 {
     const char *hash = strchr(pp_filenm, '#');
-    char base[160];
     int n;
 
     if (hash != NULL) {
@@ -82,7 +89,6 @@ static void pp_page_name(int np, char *out, int outsz)
     } else {
         n = snprintf(out, (size_t)outsz, "pgplot%d.ppm", np);
     }
-    (void)base;
     (void)n;
     {
         char msg[200];
@@ -92,51 +98,8 @@ static void pp_page_name(int np, char *out, int outsz)
     }
 }
 
-/* Straight line, integer pixels (port of GRPP01). */
-static void pp_line(int x0, int y0, int x1, int y1, int ic)
-{
-    int ix, iy, is;
-    float d;
-
-    if (pp_pixmap == NULL)
-        return;
-    if (x0 == x1 && y0 == y1) {
-        if (x0 >= 1 && x0 <= pp_bx && y0 >= 1 && y0 <= pp_by)
-            pp_pixmap[(y0 - 1) * pp_bx + (x0 - 1)] = ic;
-    } else if (abs(y1 - y0) > abs(x1 - x0)) {
-        d = (float)(x1 - x0) / (float)(y1 - y0);
-        is = y1 < y0 ? -1 : 1;
-        for (iy = y0; is > 0 ? iy <= y1 : iy >= y1; iy += is) {
-            ix = nintf_((float)x0 + (float)(iy - y0) * d);
-            if (ix >= 1 && ix <= pp_bx && iy >= 1 && iy <= pp_by)
-                pp_pixmap[(iy - 1) * pp_bx + (ix - 1)] = ic;
-        }
-    } else {
-        d = (float)(y1 - y0) / (float)(x1 - x0);
-        is = x1 < x0 ? -1 : 1;
-        for (ix = x0; is > 0 ? ix <= x1 : ix >= x1; ix += is) {
-            iy = nintf_((float)y0 + (float)(ix - x0) * d);
-            if (ix >= 1 && ix <= pp_bx && iy >= 1 && iy <= pp_by)
-                pp_pixmap[(iy - 1) * pp_bx + (ix - 1)] = ic;
-        }
-    }
-}
-
-/* Rectangle fill (port of GRPP03). Coordinates 1-based inclusive. */
-static void pp_fill(int x0, int y0, int x1, int y1, int ic)
-{
-    int ix, iy;
-    if (pp_pixmap == NULL)
-        return;
-    for (iy = y0; iy <= y1; iy++) {
-        for (ix = x0; ix <= x1; ix++) {
-            if (ix >= 1 && ix <= pp_bx && iy >= 1 && iy <= pp_by)
-                pp_pixmap[(iy - 1) * pp_bx + (ix - 1)] = ic;
-        }
-    }
-}
-
-/* Write the P6 file header + pixel data, then close the unit. */
+/* Write the P6 file header + pixel data, then close the unit.  The
+ * engine buffer has row 0 at the bottom; PPM rows start at the top. */
 static int pp_write_image(void)
 {
     char head[160];
@@ -155,23 +118,23 @@ static int pp_write_image(void)
         dl = grtrim_(date, (int)sizeof(date));
         n = snprintf(head, sizeof(head),
                      "P6 # PGPLOT PPM image %.*s %.*s\n%5d %5d\n%3d\n",
-                     ul, user, dl, date, pp_bx, pp_by, 255);
+                     ul, user, dl, date, pp_rc.w, pp_rc.h, 255);
     }
     if (fwrite(head, 1, (size_t)n, pp_unit) != (size_t)n)
         bad = 1;
-    row = malloc((size_t)pp_bx * 3);
+    row = malloc((size_t)pp_rc.w * 3);
     if (row == NULL)
         return 0;
-    for (i = 0; i < pp_by && !bad; i++) {
+    for (i = pp_rc.h - 1; i >= 0 && !bad; i--) {
+        const unsigned char *src = &pp_rc.px[(size_t)i * pp_rc.w * 4];
         int x;
-        for (x = 0; x < pp_bx; x++) {
-            int v = pp_pixmap[i * pp_bx + x];
-            row[x * 3 + 0] = (unsigned char)(v & 0xFF);
-            row[x * 3 + 1] = (unsigned char)((v >> 8) & 0xFF);
-            row[x * 3 + 2] = (unsigned char)((v >> 16) & 0xFF);
+        for (x = 0; x < pp_rc.w; x++) {
+            row[x * 3 + 0] = src[x * 4 + 0];
+            row[x * 3 + 1] = src[x * 4 + 1];
+            row[x * 3 + 2] = src[x * 4 + 2];
         }
-        if (fwrite(row, 1, (size_t)pp_bx * 3, pp_unit) !=
-            (size_t)pp_bx * 3)
+        if (fwrite(row, 1, (size_t)pp_rc.w * 3, pp_unit) !=
+            (size_t)pp_rc.w * 3)
             bad = 1;
     }
     free(row);
@@ -208,13 +171,14 @@ void ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 3:
-        rbuf[0] = 85.0f; rbuf[1] = 85.0f; rbuf[2] = 1.0f;
+        rbuf[0] = pp_dpi; rbuf[1] = pp_dpi; rbuf[2] = 1.0f;
         *nbuf = 3;
         return;
 
     case 4:
-        pgstr_assign(chr, chr_cap, "HNNNNRPNYN", 10);
-        *lchr = 10;
+        pgstr_assign(chr, chr_cap, PP_CAPABILITIES,
+                     (int)strlen(PP_CAPABILITIES));
+        *lchr = (int)strlen(PP_CAPABILITIES);
         return;
 
     case 5:
@@ -222,13 +186,28 @@ void ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *lchr = (int)strlen(pp_defnam);
         return;
 
-    case 6:
+    case 6: {
+        /* Environment size (portrait reorders at open); before open
+         * report the landscape defaults. */
+        int userw = PP_DWD, userh = PP_DHT, lv;
+        char instr[80];
+        grgenv_("PPM_WIDTH", instr, &lv, 9, (int)sizeof(instr));
+        if (lv > 0) {
+            int p = 1, v = grctoi_(instr, &p, lv);
+            if (v >= 8) userw = v;
+        }
+        grgenv_("PPM_HEIGHT", instr, &lv, 10, (int)sizeof(instr));
+        if (lv > 0) {
+            int p = 1, v = grctoi_(instr, &p, lv);
+            if (v >= 8) userh = v;
+        }
         rbuf[0] = 0.0f;
-        rbuf[1] = (float)(pp_bx ? pp_bx - 1 : PP_DWD - 1);
+        rbuf[1] = (float)(userw - 1);
         rbuf[2] = 0.0f;
-        rbuf[3] = (float)(pp_by ? pp_by - 1 : PP_DHT - 1);
+        rbuf[3] = (float)(userh - 1);
         *nbuf = 4;
         return;
+    }
 
     case 7:
         rbuf[0] = 1.0f;
@@ -241,7 +220,6 @@ void ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 9: { /* Open workstation */
         int userw = 0, userh = 0, lv;
         char instr[80];
-        pp_state = pp_state; /* keep */
         if (pp_state == 1) {
             grwarn_("a PGPLOT PPM file is already open", 36);
             rbuf[0] = 0.0f;
@@ -260,16 +238,24 @@ void ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             userh = grctoi_(instr, &p, lv);
         }
         if (*mode == 1) {
-            pp_bx = PP_DWD;
-            if (userw >= 8) pp_bx = userw;
-            pp_by = PP_DHT;
-            if (userh >= 8) pp_by = userh;
+            pp_rc.w = PP_DWD;
+            if (userw >= 8) pp_rc.w = userw;
+            pp_rc.h = PP_DHT;
+            if (userh >= 8) pp_rc.h = userh;
         } else {
-            pp_bx = PP_DHT;
-            if (userh >= 8) pp_bx = userh;
-            pp_by = PP_DWD;
-            if (userw >= 8) pp_by = userw;
+            pp_rc.w = PP_DHT;
+            if (userh >= 8) pp_rc.w = userh;
+            pp_rc.h = PP_DWD;
+            if (userw >= 8) pp_rc.h = userw;
         }
+        /* dpi follows the requested width (landscape interpretation),
+         * keeping the physical width at PP_BASE_WIDTH/PP_BASE_DPI. */
+        {
+            int wd = (userw >= 8) ? userw : PP_DWD;
+            pp_dpi = PP_BASE_DPI * ((float)wd / (float)PP_BASE_WIDTH);
+        }
+        pp_rc.dpi = pp_dpi;
+        pnr_set_lw_units(&pp_rc, 1);
         pp_npict = 1;
         pp_filenmlen = *lchr;
         if (pp_filenmlen > (int)sizeof(pp_filenm) - 1)
@@ -298,17 +284,14 @@ void ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         pp_state = 0;
         return;
 
-    case 11: { /* Begin picture */
-        pp_bx = nintf_(rbuf[0]) + 1;
-        pp_by = nintf_(rbuf[1]) + 1;
-        free(pp_pixmap);
-        pp_pixmap = malloc((size_t)pp_bx * (size_t)pp_by * sizeof(int));
-        if (pp_pixmap == NULL) {
+    case 11: /* Begin picture */
+        pp_npts = 0;
+        pp_ptgot = 0;
+        if (!pnr_set_size(&pp_rc, pp_rc.w, pp_rc.h)) {
             grwarn_("Failed to allocate plot buffer.", 33);
-            pp_bx = 0;
-            pp_by = 0;
-        } else {
-            pp_fill(1, 1, pp_bx, pp_by, 0);
+            pp_rc.w = 0;
+            pp_rc.h = 0;
+            return;
         }
         if (pp_npict > 1) {
             char name[160];
@@ -318,114 +301,92 @@ void ppdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                 grwarn_("Cannot open output file for PPM plot", 38);
         }
         return;
-    }
 
     case 12: /* Draw line */
-        pp_line(nintf_(rbuf[0]) + 1, pp_by - nintf_(rbuf[1]),
-                nintf_(rbuf[2]) + 1, pp_by - nintf_(rbuf[3]), pp_cval);
+        pnr_stroke(&pp_rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
         return;
 
-    case 13: { /* Draw dot */
-        int x = nintf_(rbuf[0]) + 1;
-        int y = pp_by - nintf_(rbuf[1]);
-        pp_line(x, y, x, y, pp_cval);
+    case 13: /* Draw dot */
+        pnr_dot(&pp_rc, rbuf[0], rbuf[1]);
         return;
-    }
 
     case 14: /* End picture */
-        if (pp_pixmap != NULL) {
+        if (pp_rc.px != NULL) {
             if (pp_unit != NULL && pp_write_image()) {
                 fclose(pp_unit);
                 pp_unit = NULL;
             }
             pp_npict++;
-            free(pp_pixmap);
-            pp_pixmap = NULL;
+            pnr_free(&pp_rc);
         }
         return;
 
-    case 15:
-        pp_ic = nintf_(rbuf[0]);
-        if (pp_ic < 0 || pp_ic > 255)
-            pp_ic = 1;
-        pp_cval = pp_ctable[pp_ic][0] +
-                  256 * (pp_ctable[pp_ic][1] +
-                         256 * pp_ctable[pp_ic][2]);
+    case 15: /* Set color index */
+        pnr_set_index(&pp_rc, nintf_(rbuf[0]));
         return;
 
-    case 16:
-        return;
-
-    case 17:
-        goto unimplemented;
-
-    case 18:
+    case 16: /* Flush */
+    case 18: /* Erase alpha */
+    case 23: /* Escape */
+    case 25:
+    case 27:
+    case 28:
         return;
 
     case 19:
         goto unimplemented;
 
-    case 20:
-        goto unimplemented;
+    case 20: { /* Polygon fill (capability 'A'); GRFA contract */
+        if (pp_npts == 0) {
+            int nv = nintf_(rbuf[0]);
+            if (nv < 3 || nv > 256)
+                return;
+            pp_npts = nv;
+            pp_ptgot = 0;
+            return;
+        }
+        pp_vx[pp_ptgot] = rbuf[0];
+        pp_vy[pp_ptgot] = rbuf[1];
+        pp_ptgot++;
+        if (pp_ptgot >= pp_npts) {
+            pnr_fill_polygon(&pp_rc, pp_npts, pp_vx, pp_vy);
+            pp_npts = 0;
+            pp_ptgot = 0;
+        }
+        return;
+    }
 
     case 21: { /* Set color representation */
         int i = nintf_(rbuf[0]);
-        if (i >= 0 && i <= 255) {
-            pp_ctable[i][0] = nintf_(rbuf[1] * 255.0f);
-            pp_ctable[i][1] = nintf_(rbuf[2] * 255.0f);
-            pp_ctable[i][2] = nintf_(rbuf[3] * 255.0f);
-        }
+        pnr_set_crep(&pp_rc, i, rbuf[1], rbuf[2], rbuf[3]);
         return;
     }
 
-    case 22:
-        goto unimplemented;
-
-    case 23:
+    case 22: /* Set line width (native; capability 'T') */
+        pnr_set_lw_units(&pp_rc, nintf_(rbuf[0]));
         return;
 
     case 24: { /* Rectangle fill */
-        pp_fill(nintf_(rbuf[0]) + 1, pp_by - nintf_(rbuf[3]),
-                nintf_(rbuf[2]) + 1, pp_by - nintf_(rbuf[1]), pp_cval);
+        pnr_fill_rect(&pp_rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
         return;
     }
-
-    case 25:
-        return;
 
     case 26: { /* Line of pixels */
-        int i0 = nintf_(rbuf[0]) + 1;
-        int j = pp_by - nintf_(rbuf[1]);
+        int i0 = nintf_(rbuf[0]);
+        int j = nintf_(rbuf[1]);
         int n;
-        for (n = 2; n < *nbuf; n++) {
-            int ic = nintf_(rbuf[n]);
-            if (ic < 0 || ic > 255)
-                ic = 1;
-            if (pp_pixmap != NULL) {
-                int x = i0 + (n - 2);
-                if (x >= 1 && x <= pp_bx && j >= 1 && j <= pp_by)
-                    pp_pixmap[(j - 1) * pp_bx + (x - 1)] =
-                        pp_ctable[ic][0] +
-                        256 * (pp_ctable[ic][1] +
-                               256 * pp_ctable[ic][2]);
-            }
-        }
+        for (n = 2; n < *nbuf; n++)
+            pnr_put_pixel(&pp_rc, i0 + (n - 2), j, nintf_(rbuf[n]));
         return;
     }
-
-    case 27:
-        return;
-
-    case 28:
-        return;
 
     case 29: { /* Query color representation */
         int i = nintf_(rbuf[0]);
         if (i < 0 || i > 255)
             i = 1;
-        rbuf[1] = pp_ctable[i][0] / 255.0f;
-        rbuf[2] = pp_ctable[i][1] / 255.0f;
-        rbuf[3] = pp_ctable[i][2] / 255.0f;
+        rbuf[1] = pp_rc.ctable[i * 3 + 0] / 255.0f;
+        rbuf[2] = pp_rc.ctable[i * 3 + 1] / 255.0f;
+        rbuf[3] = pp_rc.ctable[i * 3 + 2] / 255.0f;
         *nbuf = 4;
         return;
     }
