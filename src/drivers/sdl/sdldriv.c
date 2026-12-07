@@ -44,6 +44,36 @@ static const unsigned char sdl_colors[] = {
     128,   0, 255,  255,   0, 128,   85,  85,  85,  170, 170, 170
 };
 
+/* Recorded drawing operations, replayed at the window resolution when
+ * the user resizes (SDL has no retained mode of its own). */
+enum {
+    SDL_EV_BEGIN = 1,
+    SDL_EV_LINE,
+    SDL_EV_DOT,
+    SDL_EV_SETCI,
+    SDL_EV_SETCR,
+    SDL_EV_SETLW,
+    SDL_EV_POLY,
+    SDL_EV_RECT,
+    SDL_EV_PIXLINE,
+    SDL_EV_TEXT
+};
+
+typedef struct {
+    int type;
+    int ci;                 /* SETCI: index; BEGIN: initial index */
+    int lw;                 /* SETLW: PGPLOT line width units */
+    int n;                  /* POLY/PIXLINE: element count */
+    float a[6];             /* coords/attributes (see handlers) */
+    unsigned char *data;    /* POLY: interleaved x,y floats; PIXLINE: indices */
+} sdl_ev;
+
+typedef struct {
+    sdl_ev *ev;
+    int n, cap;
+    int w, h;               /* picture size the recording belongs to */
+} sdl_rec;
+
 typedef struct {
     int npages;
     int open;
@@ -59,6 +89,11 @@ typedef struct {
     int needs_present;
     int fnpts, fptgot;      /* polygon fill state (opcode 20) */
     float fvx[256], fvy[256];
+    int lw_units;           /* current PGPLOT line width */
+    sdl_rec rec;            /* recorded drawing operations */
+    unsigned char *replay_px;   /* frame re-rendered at window size */
+    int replay_w, replay_h;
+    int replay_serial;      /* rec.n when replay_px was produced */
 } sdl_dev_t;
 
 static sdl_dev_t *sdl_devs[SDL_DRV_MAXDEV];
@@ -82,43 +117,22 @@ static void sdl_drv_init(void)
     sdl_video_init = 1;
 }
 
-static void sdl_present(sdl_dev_t *dev)
+/* Upload one premultiplied RGBA frame (row 0 at the bottom) and show
+ * it, recreating the texture/stage when the target size changes. */
+static void sdl_blit(sdl_dev_t *dev, const unsigned char *pix,
+                     int ww, int wh)
 {
-    int x, y, ww = dev->rc.w, wh = dev->rc.h;
-    const unsigned char *pix = dev->rc.px;
-    if (!dev->window || !dev->renderer || dev->rc.px == NULL)
+    int x, y;
+    if (!dev->window || !dev->renderer || pix == NULL)
         return;
-    /* On-screen resampling: if the user resized the window, resample
-     * the retained frame to the window size with Lanczos-3 instead of
-     * letting the texture unit stretch it. */
-    if (dev->window) {
-        int w, h;
-        SDL_GetWindowSize(dev->window, &w, &h);
-        if (w > 0 && h > 0 && (w != ww || h != wh)) {
-            if (dev->scaled_w != w || dev->scaled_h != h) {
-                free(dev->scaled);
-                dev->scaled = malloc((size_t)w * (size_t)h * 4);
-                dev->scaled_w = dev->scaled ? w : 0;
-                dev->scaled_h = dev->scaled ? h : 0;
-            }
-            if (dev->scaled != NULL &&
-                pnr_resample(dev->rc.px, dev->rc.w, dev->rc.h,
-                             dev->scaled, w, h)) {
-                pix = dev->scaled;
-                ww = w;
-                wh = h;
-            }
-        }
-    }
-    /* Recreate the texture when the target size changes. */
     if (dev->texture == NULL || dev->tex_w != ww || dev->tex_h != wh) {
         if (dev->texture)
             SDL_DestroyTexture(dev->texture);
         dev->texture = SDL_CreateTexture(dev->renderer,
             SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
             ww, wh);
-        dev->tex_w = ww;
-        dev->tex_h = wh;
+        dev->tex_w = dev->texture ? ww : 0;
+        dev->tex_h = dev->texture ? wh : 0;
         if (dev->texture == NULL)
             return;
     }
@@ -130,10 +144,6 @@ static void sdl_present(sdl_dev_t *dev)
         if (dev->stage == NULL)
             return;
     }
-    /* Frame buffer: premultiplied RGBA, row 0 at the bottom.  The
-     * window is opaque, alpha 255 everywhere, so premultiplied values
-     * pass straight through; SDL_PIXELFORMAT_ABGR8888 packs channels
-     * as A:B:G:R from the most significant byte. */
     for (y = 0; y < wh; y++) {
         const unsigned char *src =
             &pix[(size_t)(wh - 1 - y) * (size_t)ww * 4];
@@ -148,6 +158,201 @@ static void sdl_present(sdl_dev_t *dev)
     SDL_RenderCopy(dev->renderer, dev->texture, NULL, NULL);
     SDL_RenderPresent(dev->renderer);
     dev->needs_present = 0;
+}
+
+static void sdl_present(sdl_dev_t *dev)
+{
+    int ww = dev->rc.w, wh = dev->rc.h;
+    const unsigned char *pix = dev->rc.px;
+    if (!dev->window || !dev->renderer || dev->rc.px == NULL)
+        return;
+    /* If the window was resized, prefer the frame re-rendered at the
+     * window resolution from the recorded operations; fall back to a
+     * Lanczos resample of the retained frame when the recording has
+     * changed since (or replay was not possible). */
+    {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(dev->window, &w, &h);
+        if (w > 0 && h > 0 && (w != ww || h != wh)) {
+            if (dev->replay_px != NULL && dev->replay_w == w &&
+                dev->replay_h == h && dev->replay_serial == dev->rec.n) {
+                pix = dev->replay_px;
+                ww = w;
+                wh = h;
+            } else {
+                if (dev->scaled_w != w || dev->scaled_h != h) {
+                    free(dev->scaled);
+                    dev->scaled = malloc((size_t)w * (size_t)h * 4);
+                    dev->scaled_w = dev->scaled ? w : 0;
+                    dev->scaled_h = dev->scaled ? h : 0;
+                }
+                if (dev->scaled != NULL &&
+                    pnr_resample(dev->rc.px, dev->rc.w, dev->rc.h,
+                                 dev->scaled, w, h)) {
+                    pix = dev->scaled;
+                    ww = w;
+                    wh = h;
+                }
+            }
+        }
+    }
+    sdl_blit(dev, pix, ww, wh);
+}
+
+/* ---- recorded drawing operations (replayed on window resize) ---- */
+
+static void sdl_rec_clear(sdl_dev_t *dev)
+{
+    int i;
+    for (i = 0; i < dev->rec.n; i++)
+        free(dev->rec.ev[i].data);
+    free(dev->rec.ev);
+    dev->rec.ev = NULL;
+    dev->rec.n = 0;
+    dev->rec.cap = 0;
+    free(dev->replay_px);
+    dev->replay_px = NULL;
+    dev->replay_w = dev->replay_h = 0;
+    dev->replay_serial = 0;
+}
+
+static sdl_ev *sdl_rec_add(sdl_dev_t *dev, int type)
+{
+    sdl_ev *e;
+    if (dev->rec.n >= dev->rec.cap) {
+        int ncap = dev->rec.cap ? dev->rec.cap * 2 : 256;
+        sdl_ev *nev = realloc(dev->rec.ev,
+                              (size_t)ncap * sizeof(sdl_ev));
+        if (nev == NULL)
+            return NULL;
+        dev->rec.ev = nev;
+        dev->rec.cap = ncap;
+    }
+    e = &dev->rec.ev[dev->rec.n++];
+    memset(e, 0, sizeof(*e));
+    e->type = type;
+    return e;
+}
+
+static void sdl_rec_copy(sdl_ev *e, const void *src, size_t n)
+{
+    e->data = malloc(n);
+    if (e->data != NULL)
+        memcpy(e->data, src, n);
+}
+
+/* Re-rasterise the recorded picture at the current window size. */
+static int sdl_replay(sdl_dev_t *dev)
+{
+    pnr_ctx tmp;
+    int i, ww, wh;
+    float fx, fy, fs;
+
+    if (!dev->window || dev->rec.n == 0 || dev->rec.w < 1 ||
+        dev->rec.h < 1)
+        return 0;
+    SDL_GetWindowSize(dev->window, &ww, &wh);
+    if (ww < 2 || wh < 2)
+        return 0;
+    tmp = dev->rc;
+    tmp.px = NULL;
+    tmp.out = NULL;
+    tmp.iw = tmp.ih = 0;
+    tmp.w = ww;
+    tmp.h = wh;
+    tmp.ss = 1;                 /* interactive: no supersampling */
+    tmp.dpi = dev->rc.dpi * (float)ww / (float)dev->rec.w;
+    tmp.cindex = 1;
+    if (!pnr_set_size(&tmp, ww, wh)) {
+        pnr_free(&tmp);
+        return 0;
+    }
+    pnr_set_lw_units(&tmp, 1);
+    fx = (float)ww / (float)dev->rec.w;
+    fy = (float)wh / (float)dev->rec.h;
+    fs = fx < fy ? fx : fy;
+    for (i = 0; i < dev->rec.n; i++) {
+        sdl_ev *e = &dev->rec.ev[i];
+        switch (e->type) {
+        case SDL_EV_BEGIN:
+            tmp.cindex = e->ci;
+            pnr_set_lw_units(&tmp, e->lw);
+            break;
+        case SDL_EV_LINE:
+            pnr_stroke(&tmp, e->a[0] * fx, e->a[1] * fy,
+                       e->a[2] * fx, e->a[3] * fy);
+            break;
+        case SDL_EV_DOT:
+            pnr_dot(&tmp, e->a[0] * fx, e->a[1] * fy);
+            break;
+        case SDL_EV_SETCI:
+            pnr_set_index(&tmp, e->ci);
+            break;
+        case SDL_EV_SETCR:
+            pnr_set_crep(&tmp, e->ci, e->a[0], e->a[1], e->a[2]);
+            break;
+        case SDL_EV_SETLW:
+            pnr_set_lw_units(&tmp, e->lw);
+            break;
+        case SDL_EV_POLY:
+            if (e->data != NULL && e->n >= 3) {
+                float *px = malloc(sizeof(float) * (size_t)e->n);
+                float *py = malloc(sizeof(float) * (size_t)e->n);
+                const float *src = (const float *)e->data;
+                int k;
+                if (px != NULL && py != NULL) {
+                    for (k = 0; k < e->n; k++) {
+                        px[k] = src[k * 2] * fx;
+                        py[k] = src[k * 2 + 1] * fy;
+                    }
+                    pnr_fill_polygon(&tmp, e->n, px, py);
+                }
+                free(px);
+                free(py);
+            }
+            break;
+        case SDL_EV_RECT:
+            pnr_fill_rect(&tmp, e->a[0] * fx, e->a[1] * fy,
+                          e->a[2] * fx, e->a[3] * fy);
+            break;
+        case SDL_EV_PIXLINE:
+            if (e->data != NULL) {
+                int k;
+                for (k = 0; k < e->n; k++) {
+                    int x0 = (int)floorf((e->a[0] + (float)k) * fx);
+                    int x1 = (int)ceilf((e->a[0] + (float)k + 1.0f) * fx);
+                    int y0 = (int)floorf(e->a[1] * fy);
+                    int y1 = (int)ceilf((e->a[1] + 1.0f) * fy);
+                    int xx, yy;
+                    /* Opaque nearest-neighbour blocks: adjacent image
+                     * pixels must tile without AA seams. */
+                    for (yy = y0; yy < y1; yy++)
+                        for (xx = x0; xx < x1; xx++)
+                            pnr_put_pixel(&tmp, xx, yy, e->data[k]);
+                }
+            }
+            break;
+#ifdef PN_HAVE_FREETYPE
+        case SDL_EV_TEXT:
+            pgt_ft_draw_glyph(&tmp, (int)e->a[4], (int)e->a[5],
+                              e->a[0] * fx, e->a[1] * fy,
+                              e->a[2], e->a[3] * fs);
+            break;
+#endif
+        default:
+            break;
+        }
+    }
+    free(dev->replay_px);
+    dev->replay_px = tmp.px;
+    tmp.px = NULL;
+    dev->replay_w = ww;
+    dev->replay_h = wh;
+    dev->replay_serial = dev->rec.n;
+    pnr_free(&tmp);
+    if (dev->replay_px != NULL)
+        sdl_blit(dev, dev->replay_px, ww, wh);
+    return dev->replay_px != NULL;
 }
 
 void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
@@ -274,6 +479,7 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             newdev->rc.h = h;
             newdev->rc.dpi = SDL_DRV_BASE_DPI * ((float)w /
                                                  (float)SDL_DRV_BASE_W);
+            newdev->lw_units = 1;
             pnr_set_lw_units(&newdev->rc, 1);
             newdev->window = SDL_CreateWindow(
                 "PGPLOT /SDL",
@@ -356,6 +562,11 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                             else if (event.window.event ==
                                      SDL_WINDOWEVENT_EXPOSED)
                                 sdl_present(dev);
+                            else if (event.window.event ==
+                                         SDL_WINDOWEVENT_SIZE_CHANGED ||
+                                     event.window.event ==
+                                         SDL_WINDOWEVENT_RESIZED)
+                                sdl_replay(dev);
                             break;
                         case SDL_KEYDOWN:
                             switch (event.key.keysym.sym) {
@@ -379,6 +590,7 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         if (dev->texture) SDL_DestroyTexture(dev->texture);
         if (dev->renderer) SDL_DestroyRenderer(dev->renderer);
         if (dev->window) SDL_DestroyWindow(dev->window);
+        sdl_rec_clear(dev);
         pnr_free(&dev->rc);
         free(dev->stage);
         free(dev->scaled);
@@ -401,6 +613,17 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         dev->scaled_w = dev->scaled_h = 0;
         pnr_set_lw_units(&dev->rc, 1);
         if (!pnr_set_size(&dev->rc, w, h)) return;
+        /* Start a fresh recording for replay-on-resize. */
+        sdl_rec_clear(dev);
+        dev->rec.w = w;
+        dev->rec.h = h;
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_BEGIN);
+            if (e != NULL) {
+                e->ci = dev->rc.cindex;
+                e->lw = dev->lw_units > 0 ? dev->lw_units : 1;
+            }
+        }
         dev->npages++;
         dev->needs_present = 0;
         /* Fill with background colour (CI 0) and present immediately:
@@ -412,12 +635,26 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 12: /* Draw line */
         if (!dev || !dev->rc.px) return;
         pnr_stroke(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_LINE);
+            if (e != NULL) {
+                e->a[0] = rbuf[0]; e->a[1] = rbuf[1];
+                e->a[2] = rbuf[2]; e->a[3] = rbuf[3];
+            }
+        }
         dev->needs_present = 1;
         return;
 
     case 13: /* Draw dot */
         if (!dev || !dev->rc.px) return;
         pnr_dot(&dev->rc, rbuf[0], rbuf[1]);
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_DOT);
+            if (e != NULL) {
+                e->a[0] = rbuf[0];
+                e->a[1] = rbuf[1];
+            }
+        }
         dev->needs_present = 1;
         return;
 
@@ -430,18 +667,30 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 15: /* Set color index */
         if (!dev) return;
         pnr_set_index(&dev->rc, nintf_(rbuf[0]));
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_SETCI);
+            if (e != NULL)
+                e->ci = nintf_(rbuf[0]);
+        }
         return;
 
     case 16: /* Flush */
         if (!dev) return;
         if (dev->needs_present)
             sdl_present(dev);
-        /* Pump events so window doesn't freeze */
+        /* Pump events so window doesn't freeze; a resize re-renders
+         * the recorded picture at the new window resolution. */
         {
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
-                if (event.type == SDL_QUIT)
+                if (event.type == SDL_QUIT) {
                     exit(0);
+                } else if (event.type == SDL_WINDOWEVENT) {
+                    if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                        event.window.event == SDL_WINDOWEVENT_RESIZED ||
+                        event.window.event == SDL_WINDOWEVENT_EXPOSED)
+                        sdl_replay(dev);
+                }
             }
         }
         return;
@@ -515,6 +764,22 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         dev->fptgot++;
         if (dev->fptgot >= dev->fnpts) {
             pnr_fill_polygon(&dev->rc, dev->fnpts, dev->fvx, dev->fvy);
+            {
+                sdl_ev *e = sdl_rec_add(dev, SDL_EV_POLY);
+                if (e != NULL) {
+                    float *v = malloc((size_t)dev->fnpts * 2 *
+                                      sizeof(float));
+                    if (v != NULL) {
+                        int k;
+                        for (k = 0; k < dev->fnpts; k++) {
+                            v[k * 2] = dev->fvx[k];
+                            v[k * 2 + 1] = dev->fvy[k];
+                        }
+                        e->n = dev->fnpts;
+                        e->data = (unsigned char *)v;
+                    }
+                }
+            }
             dev->fnpts = 0;
             dev->fptgot = 0;
             dev->needs_present = 1;
@@ -524,11 +789,26 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 21: /* Set color representation */
         if (!dev) return;
         pnr_set_crep(&dev->rc, nintf_(rbuf[0]), rbuf[1], rbuf[2], rbuf[3]);
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_SETCR);
+            if (e != NULL) {
+                e->ci = nintf_(rbuf[0]);
+                e->a[0] = rbuf[1];
+                e->a[1] = rbuf[2];
+                e->a[2] = rbuf[3];
+            }
+        }
         return;
 
     case 22: /* Set line width */
         if (!dev) return;
         pnr_set_lw_units(&dev->rc, nintf_(rbuf[0]));
+        dev->lw_units = nintf_(rbuf[0]);
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_SETLW);
+            if (e != NULL)
+                e->lw = dev->lw_units;
+        }
         return;
 
     case 23: /* Escape */
@@ -537,6 +817,13 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 24: /* Rectangle fill */
         if (!dev || !dev->rc.px) return;
         pnr_fill_rect(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_RECT);
+            if (e != NULL) {
+                e->a[0] = rbuf[0]; e->a[1] = rbuf[1];
+                e->a[2] = rbuf[2]; e->a[3] = rbuf[3];
+            }
+        }
         dev->needs_present = 1;
         return;
 
@@ -544,8 +831,25 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         if (!dev || !dev->rc.px) return;
         {
             int x = (int)rbuf[0], y = (int)rbuf[1];
-            for (i = 0; i < *nbuf - 2; i++)
+            int np = *nbuf - 2;
+            for (i = 0; i < np; i++)
                 pnr_put_pixel(&dev->rc, x + i, y, (int)rbuf[i + 2]);
+            {
+                sdl_ev *e = sdl_rec_add(dev, SDL_EV_PIXLINE);
+                if (e != NULL && np > 0) {
+                    unsigned char *d = malloc((size_t)np);
+                    if (d != NULL) {
+                        for (i = 0; i < np; i++)
+                            d[i] = (unsigned char)((int)rbuf[i + 2] & 0xFF);
+                        e->n = np;
+                        e->data = d;
+                    }
+                }
+                if (e != NULL) {
+                    e->a[0] = (float)x;
+                    e->a[1] = (float)y;
+                }
+            }
         }
         dev->needs_present = 1;
         return;
@@ -575,6 +879,17 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                                 rbuf[2], rbuf[3]);
         if (adv <= 0.0f)
             return;
+        {
+            sdl_ev *e = sdl_rec_add(dev, SDL_EV_TEXT);
+            if (e != NULL) {
+                e->a[0] = rbuf[0];
+                e->a[1] = rbuf[1];
+                e->a[2] = rbuf[2];
+                e->a[3] = rbuf[3];
+                e->a[4] = rbuf[4];   /* font */
+                e->a[5] = rbuf[5];   /* character code */
+            }
+        }
         rbuf[0] = adv;
         *nbuf = 1;
         return;
