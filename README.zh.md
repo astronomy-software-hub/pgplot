@@ -173,7 +173,9 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/XWINDOW` `/XSERVE` | X11 窗口 | Xlib，设备名与原版兼容；单进程实现（无 pgxwin_server）；需 X11。`/XSERVE` 为同一窗口的别名 |
 | `/SDL` | 交互窗口 | SDL2，Linux/macOS 同一份代码（macOS 无需 XQuartz）|
 
-环境变量与原版一致（`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等）；PDF 驱动新增 `PGPLOT_PDF_WIDTH/HEIGHT`；`PGOPEN('?')` 交互选择设备。`/PNG` 驱动默认输出现代化：1700×1360 @ 170 dpi（即原版 10×8 英寸版面、两倍像素；可用 `PGPLOT_PNG_WIDTH/HEIGHT` 覆盖，dpi 随宽度等比缩放，物理宽度恒为 10 英寸），并默认抗锯齿（`PGPLOT_PNG_AA` 设定超采样倍数，默认 2，`0`/`1` 关闭；输出为 RGB，`/TPNG` 为 RGBA；关闭后保持原调色板格式）。
+环境变量与原版一致（`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等）；PDF 驱动新增 `PGPLOT_PDF_WIDTH/HEIGHT`；`PGOPEN('?')` 交互选择设备。`/PNG` 驱动默认输出现代化：1700×1360 @ 170 dpi（即原版 10×8 英寸版面、两倍像素；可用 `PGPLOT_PNG_WIDTH/HEIGHT` 覆盖，dpi 随宽度等比缩放，物理宽度恒为 10 英寸），并默认抗锯齿（`PGPLOT_PNG_AA` 默认 1，`0` 关闭并保持原调色板格式；输出 RGB，`/TPNG` 为 RGBA）。
+
+光栅/窗口引擎的覆盖率混合在**线性光空间**进行（γ=2.2，`PGPLOT_PNG_GAMMA` 可覆盖），并使用亚像素几何。需要更高画质时，`PGPLOT_PNG_SUPERSAMPLE=2`（最大 4）以 2×2（或 N×N）子像素分辨率渲染，再用可分离的 **Lanczos-3** 滤波器降采样——曲线与文字明显更平滑，渲染耗时约 4 倍；默认 `1` 关闭。交互式 SDL 窗口请求后端最高质量的纹理过滤（`SDL_HINT_RENDER_SCALE_QUALITY=best`），窗口缩放时平滑重采样而非最近邻。
 
 ## 字体与原生文字
 

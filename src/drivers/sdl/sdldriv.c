@@ -239,6 +239,10 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             rbuf[1] = 0.0f;
             return;
         }
+        /* Smooth resampling when the window is resized: the texture is
+         * stretched, so ask for the best available filter (Lanczos-like
+         * anisotropic filtering where the backend offers it). */
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "best");
         newdev->renderer = SDL_CreateRenderer(
             newdev->window, -1, SDL_RENDERER_ACCELERATED |
                                 SDL_RENDERER_PRESENTVSYNC);

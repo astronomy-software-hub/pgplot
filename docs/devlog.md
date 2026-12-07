@@ -277,3 +277,15 @@
 - **产出**：docs/images/compare_quality.png（1592×1460）——上半：example_fonts 同一 /vps 设备两库渲染，本项目开启 PGPLOT_NATIVE_TEXT=1 的原生轮廓字形 vs 原版 Hershey 笔画字形；下半：example_contour 同一 /png 设备 3 倍最近邻放大，展示光栅路径的解析抗锯齿线条 vs 原版硬像素锯齿
 - **README**（中英）：图集末尾增加“渲染质量 / Rendering quality”小节
 - **说明**：质量优势来自本重写的共享解析光栅引擎（raster_aa.h，PNG/SDL/XW）与可选原生文字；默认关闭原生文字时输出仍与原版逐字节一致
+
+## 2026-12-07 — 光栅引擎：亚像素几何 + γ 校正 + Lanczos 超采样
+
+- **动机**：用户希望借鉴 matplotlib/Agg 的渲染思想；原版 PGPLOT 是硬像素 Bresenham + 无 γ 的覆盖率混合
+- **raster_aa.h 改造**：
+  1. **γ 校正**（默认 2.2）：覆盖率在**线性光空间**混合（256 项 lin/enc 查找表），替代原来的编码空间混合——AA 边缘亮度更准确
+  2. **亚像素几何**：`ss` 倍内部缓冲；线条/矩形/多边形/像素写入在内部坐标按 `x*ss` 栅格化，覆盖率在子像素中心以浮点计算；文本路径（FreeType 位图）按设备像素复制到 ss×ss 子块
+  3. **Lanczos-3 降采样**：`pnr_output()` 对 `(w*ss)×(h*ss)` 内部缓冲做可分离 Lanczos-3 重采样回设备尺寸（权重表按 ss 生成、边界 clamp 重归一化）
+- **开关**：`/PNG` 默认 `ss=1`；`PGPLOT_PNG_SUPERSAMPLE=2..4` 开启超采样（1700×1360 下 ss=2 约 4 秒@-O0 / 1.4 秒@Release）；`PGPLOT_PNG_GAMMA` 覆盖 γ。SDL 增加 `SDL_HINT_RENDER_SCALE_QUALITY=best`，窗口缩放走后端最高质量过滤（SDL2 未暴露 Lanczos，文档如实说明）
+- **兼容性**：默认 ss=1 时内部缓冲即设备缓冲，PNG 非 AA 调色板路径完全不变；pgmatch（PS 路径）与 native 测试不受影响
+- **验证**：CTest 4/4；example_contour 与 example_showcase 在 ss=1/ss=2 下 3× 放大对比——等值线、文字边缘明显更平滑；γ 混合未改变图像区像素（op26 为直接覆盖）
+- **后续**：如需进一步接近 Agg，可把核心层 `nintf_` 的设备坐标取整彻底下移到驱动边界（目前线/填充已是浮点，图像行仍整数）

@@ -237,6 +237,31 @@ static void pn_start_plot(pn_device *dev, int w, int h)
         /* Engine clears to color 0 / transparent; dpi drives the pen
          * width in pnr_set_lw_units. */
         dev->rc.dpi = PN_BASE_DPI * ((float)w / (float)PN_BASE_WIDTH);
+        /* High-quality path: composite in linear light (gamma) and,
+         * when requested, rasterise with supersampling and resample by
+         * Lanczos-3 on output.  Supersampling is opt-in because it
+         * costs ~ss^2 in raster time: PGPLOT_PNG_SUPERSAMPLE=2 is the
+         * usual high-quality setting (1 = off, up to 4).
+         * PGPLOT_PNG_GAMMA overrides the 2.2 default. */
+        {
+            char tmp[16];
+            int lv;
+            dev->rc.ss = 1;
+            grgenv_("PNG_SUPERSAMPLE", tmp, &lv, 16, (int)sizeof(tmp));
+            if (lv > 0) {
+                int v = atoi(tmp);
+                if (v >= 1 && v <= 4)
+                    dev->rc.ss = v;
+            }
+            dev->rc.gamma_on = 1;
+            dev->rc.gamma = 2.2f;
+            grgenv_("PNG_GAMMA", tmp, &lv, 10, (int)sizeof(tmp));
+            if (lv > 0) {
+                float g = (float)atof(tmp);
+                if (g >= 0.5f && g <= 4.0f)
+                    dev->rc.gamma = g;
+            }
+        }
         if (!pnr_set_size(&dev->rc, w, h)) {
             fprintf(stderr, "%s: out of memory\n", pn_ident());
             dev->error = 1;
@@ -345,8 +370,17 @@ static void pn_write_file(pn_device *dev)
                      PNG_INTERLACE_NONE,
                      PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
         png_write_info(png_ptr, info_ptr);
+        {
+            const unsigned char *pix = pnr_output(&dev->rc);
+            if (pix == NULL) {
+                png_destroy_write_struct(&png_ptr, &info_ptr);
+                dev->error = 1;
+                if (fp != stdout) fclose(fp);
+                free(filename);
+                return;
+            }
         for (y = dev->h - 1; y >= 0; y--) {
-            const unsigned char *src = &dev->rc.px[(size_t)y * dev->w * 4];
+            const unsigned char *src = &pix[(size_t)y * dev->w * 4];
             unsigned char *p = row;
             for (x = 0; x < dev->w; x++) {
                 if (dev->rc.trans) {
@@ -368,6 +402,7 @@ static void pn_write_file(pn_device *dev)
                 src += 4;
             }
             png_write_row(png_ptr, row);
+        }
         }
         free(row);
     }
