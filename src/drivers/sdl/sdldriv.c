@@ -88,7 +88,10 @@ static void sdl_set_pixel(sdl_dev_t *dev, int x, int y, int ci)
     r = dev->ctable[ci * 3 + 0];
     g = dev->ctable[ci * 3 + 1];
     b = dev->ctable[ci * 3 + 2];
-    colour = (Uint32)(0xFF000000 | (r << 16) | (g << 8) | b);
+    /* SDL_PIXELFORMAT_ABGR8888 packs channels as A:B:G:R from the most
+     * significant byte, i.e. 0xAABBGGRR on little-endian machines. */
+    colour = (Uint32)(0xFF000000u | ((Uint32)b << 16) |
+                      ((Uint32)g << 8) | (Uint32)r);
     /* SDL texture rows run top-down; PGPLOT device y runs bottom-up. */
     dev->pixels[(dev->h - 1 - y) * dev->w + x] = colour;
 }
@@ -235,6 +238,16 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             rbuf[1] = 0.0f;
             return;
         }
+        /* Map the window with real content from the start: an unmapped-
+         * content gap between CreateWindow (opcode 9) and the first
+         * begin-picture present (opcode 11) lets the window manager
+         * latch onto an undefined frame and never refresh it again
+         * (observed with kwin + NVIDIA: the window then shows stale
+         * garbage for its whole life). Raise + clear + present now. */
+        SDL_RaiseWindow(newdev->window);
+        SDL_SetRenderDrawColor(newdev->renderer, 0, 0, 0, 255);
+        SDL_RenderClear(newdev->renderer);
+        SDL_RenderPresent(newdev->renderer);
         sdl_devs[devnum] = newdev;
         sdl_active = devnum;
         rbuf[0] = (float)devnum;
@@ -275,6 +288,9 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                                 event.window.event ==
                                     SDL_WINDOWEVENT_CLOSE)
                                 done = 1;
+                            else if (event.window.event ==
+                                     SDL_WINDOWEVENT_EXPOSED)
+                                sdl_present(dev);
                             break;
                         case SDL_KEYDOWN:
                             switch (event.key.keysym.sym) {
