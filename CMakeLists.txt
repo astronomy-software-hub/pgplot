@@ -110,8 +110,10 @@ install(FILES "${PROJECT_SOURCE_DIR}/data/rgb.txt"
         DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot")
 
 # pkg-config (FLIBS-free -- one of the wins of the C rewrite).
-configure_file(pgplot.pc.in "${PROJECT_BINARY_DIR}/pgplot.pc" @ONLY)
-configure_file(cpgplot.pc.in "${PROJECT_BINARY_DIR}/cpgplot.pc" @ONLY)
+configure_file(pkgconfig/pgplot.pc.in
+  "${PROJECT_BINARY_DIR}/pgplot.pc" @ONLY)
+configure_file(pkgconfig/cpgplot.pc.in
+  "${PROJECT_BINARY_DIR}/cpgplot.pc" @ONLY)
 install(FILES "${PROJECT_BINARY_DIR}/pgplot.pc" "${PROJECT_BINARY_DIR}/cpgplot.pc"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 

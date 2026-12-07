@@ -84,6 +84,7 @@
 pgplot/
 ├── CMakeLists.txt              # 顶层：选项、依赖探测、全局目标
 ├── cmake/                      # 辅助模块（驱动注册宏、pkg-config 生成）
+├── pkgconfig/                  # pgplot.pc.in / cpgplot.pc.in 模板
 ├── pgplot_config.h.in          # configure_file 模板（默认路径/驱动开关/版本）
 ├── include/pgplot/
 │   ├── cpgplot.h               # 兼容头（110 个 cpg* 原型，与原版逐签名一致）
