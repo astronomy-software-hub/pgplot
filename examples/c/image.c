@@ -2,6 +2,11 @@
  * wedge (CPGIMAG, CPGCTAB, CPGWEDG).
  *
  * Usage: example_image [device]        (default /ps)
+ *
+ * The wedge is drawn on the right edge with disp+width <= 4 character
+ * heights so it stays inside the default (cpgenv) view surface; a
+ * bottom wedge with the same values would hang off the surface and be
+ * clipped to a sliver.
  */
 #include <stdio.h>
 #include <math.h>
@@ -49,8 +54,9 @@ int main(int argc, char **argv)
     cpgctab(l, r, g, b, 5, 1.0f, 0.5f);
     cpgimag(a, N, N, 1, N, 1, N, zmin, zmax, tr);
 
-    /* Colour bar below the plot, using the same table via PGWEDG. */
-    cpgwedg("BI", 3.0f, 4.5f, zmin, zmax, "value");
+    /* Colour bar along the right edge, using the same table via
+     * PGWEDG.  disp+width must stay within the 4-character margin. */
+    cpgwedg("RI", 1.5f, 2.0f, zmin, zmax, "value");
 
     cpgclos();
     return 0;

@@ -213,12 +213,20 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
             } else {
                 iv = *minind;
             }
-            if (npix <= 1024) {
-                npix++;
-                if (npix == 1)
-                    buffer[0] = (float)ix;       /* BUFFER(1) = IX */
-                buffer[npix + 1] = (float)iv;    /* BUFFER(NPIX+2) */
+            if (npix == 1024) {
+                /* Flush a full chunk and start another: each chunk
+                 * carries its own start coordinate, so the receiving
+                 * driver draws the segments back-to-back.  The
+                 * original silently dropped pixels beyond 1024. */
+                int nb = npix + 2;
+                grexec_(&GRGTYP, (const int[]){26}, buffer, &nb, chr,
+                        &lchr, (int)sizeof(chr));
+                npix = 0;
             }
+            npix++;
+            if (npix == 1)
+                buffer[0] = (float)ix;       /* BUFFER(1) = IX */
+            buffer[npix + 1] = (float)iv;    /* BUFFER(NPIX+2) */
         }
         if (npix > 0) {
             int nb = npix + 2;
