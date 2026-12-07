@@ -139,16 +139,17 @@ Each printable ASCII character is drawn with a standard font, and text
 length, justification and text-background boxes use the same metrics.
 Set `PGPLOT_NATIVE_TEXT=0` (or `NO`) to draw Hershey strokes instead.
 
-| `pgscf` | `/PDF`, `/PS` font | `/PNG` font (FreeType) |
+| `pgscf` | `/PDF`, `/PS` font | `/PNG`, `/PPM`, `/SDL`, `/XW` font (FreeType) |
 |---|---|---|
-| 1 normal | Helvetica | DejaVu Serif |
-| 2 roman | Times-Roman | DejaVu Serif Bold |
-| 3 italic | Times-Italic | DejaVu Serif Italic |
-| 4 script | Times-BoldItalic (the standard 14 fonts have no script face) | DejaVu Sans |
+| 1 normal | Helvetica | DejaVu Sans |
+| 2 roman | Times-Roman | DejaVu Sans Bold |
+| 3 italic | Times-Italic | DejaVu Sans Oblique |
+| 4 script | Times-BoldItalic (the standard 14 fonts have no script face) | DejaVu Sans Bold Oblique |
 
-The `/PNG` driver locates DejaVu faces through `fc-match` with static
-path fallbacks; `PGPLOT_PNG_TTF` points it at a specific TrueType file
-(one file serves all four styles). Characters a driver cannot render
+The raster drivers locate DejaVu faces through `fc-match` with static
+path fallbacks; the default family matches matplotlib's default.
+`PGPLOT_PNG_TTF` points them at a specific TrueType file (one file
+serves all four styles). Characters a driver cannot render
 natively (Greek letters, markers, PGPLOT escape markup, ...) fall back
 to Hershey strokes individually.
 

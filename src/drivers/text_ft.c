@@ -37,25 +37,26 @@ static int ft_file_exists(const char *path)
 
 /* Locate a font file for a PGPLOT font.  PGPLOT_PNG_TTF overrides
  * everything (one file serves all four fonts); otherwise fc-match,
- * then the common DejaVu install paths.  Mapping: 1 simplex roman ->
- * serif, 2 roman duplex -> serif bold, 3 italic -> serif italic,
- * 4 gothic english -> sans. */
+ * then the common DejaVu install paths.  The default family is DejaVu
+ * Sans -- the same as matplotlib's default -- so plots look alike:
+ * 1 normal -> Sans, 2 roman duplex -> Sans Bold,
+ * 3 italic -> Sans Oblique, 4 gothic english -> Sans Bold Oblique. */
 static const char *ft_font_file(int fi)
 {
     static const char *const fcquery[5] = {
-        NULL, "DejaVu Serif", "DejaVu Serif:bold",
-        "DejaVu Serif:italic", "DejaVu Sans"
+        NULL, "DejaVu Sans", "DejaVu Sans:bold",
+        "DejaVu Sans:oblique", "DejaVu Sans:bold:oblique"
     };
     static const char *const fallback[5][3] = {
         { NULL, NULL, NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSerif.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSerif-Italic.ttf", NULL },
         { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
           "/usr/share/fonts/dejavu/DejaVuSans.ttf", NULL },
+        { "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+          "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", NULL },
+        { "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+          "/usr/share/fonts/dejavu/DejaVuSans-Oblique.ttf", NULL },
+        { "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
+          "/usr/share/fonts/dejavu/DejaVuSans-BoldOblique.ttf", NULL },
     };
     const char *env = getenv("PGPLOT_PNG_TTF");
     int i;
