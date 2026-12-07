@@ -432,6 +432,7 @@ protocol, are documented in `include/pgplot/driver.h` and
 | `PGPLOT_BACKGROUND`, `PGPLOT_FOREGROUND` | initial colour indices |
 | `PGPLOT_DEBUG` | driver debug output (`/NULL` prints call counts) |
 | `PGPLOT_NATIVE_TEXT` | use outline text on supporting drivers (`0`/`NO` disables) |
+| `PGPLOT_PNG_AA` | `/PNG` supersample factor for anti-aliasing (default `2`, `0`/`1` disables) |
 | `PGPLOT_PS_*`, `PGPLOT_PDF_*`, `PGPLOT_PNG_*`, `PGPLOT_GIF_*`, `PGPLOT_PPM_*` | per-device size and colour options |
 | `PGPLOT_XW_HOLD`, `PGPLOT_SDL_HOLD` | keep interactive windows open after `cpgclos` |
 

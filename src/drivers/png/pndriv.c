@@ -2,9 +2,17 @@
  *
  * Supports /PNG (opaque background) and /TPNG (transparent background)
  * via the MODE parameter. Default file name: pgplot.png. Default
- * dimensions: 850x680 (env PGPLOT_PNG_WIDTH/HEIGHT).
+ * dimensions: 850x680 logical pixels (env PGPLOT_PNG_WIDTH/HEIGHT).
  * Multiple concurrent devices supported; each page after the first
  * goes to filename_N.
+ *
+ * Anti-aliasing: the surface is rendered into a supersampled pixmap
+ * (factor set by PGPLOT_PNG_AA, default 2, 0/1 disables, capped at 4)
+ * and box-filtered down to the logical size at write time.  The device
+ * simply declares the supersampled surface and dpi to GRPCKG, so line
+ * widths, character sizes and markers scale automatically.  With AA
+ * the output is 8-bit RGB (/PNG) or RGBA (/TPNG, alpha from ink
+ * coverage); without AA the original indexed-palette format is kept.
  */
 #include "pgprot.h"
 #include "pgstr.h"
@@ -27,6 +35,7 @@
 #define PN_IDENT_TRANS  "PGPLOT /tpng"
 #define PN_NAME_BASIC   "PNG (Portable Network Graphics file)"
 #define PN_NAME_TRANS   "TPNG (Portable Network Graphics file - transparent background)"
+#define PN_MAX_SS 4
 
 typedef unsigned char pn_color_comp;
 typedef unsigned char pn_color_idx;
@@ -39,9 +48,10 @@ static const pn_color_comp pn_base_colors[] = {
 };
 
 typedef struct pn_device {
-    int w, h;
+    int w, h;          /* physical (supersampled) pixel dimensions */
     long npix;
     int trans, error;
+    int ss;            /* supersample factor (1 = anti-aliasing off) */
     pn_color_idx *pixmap;
     int npages;
     char *filename;
@@ -55,6 +65,7 @@ static int pn_nallocated;
 static int pn_active;
 static int pn_firsttime = 1;
 static pn_color_comp pn_default_ctable[PN_NCOLORS * 3];
+static int pn_default_ss;
 
 #define PN_DEV (pn_devices[pn_active])
 
@@ -76,9 +87,27 @@ static void pn_init_default_ctable(void)
 
 static void pn_init_all(void)
 {
+    const char *s = getenv("PGPLOT_PNG_AA");
     pn_devices = NULL;
     pn_nallocated = 0;
     pn_active = -1;
+    pn_default_ss = 2;
+    if (s != NULL) {
+        int v = atoi(s);
+        if (v <= 1)
+            pn_default_ss = 1;
+        else if (v > PN_MAX_SS)
+            pn_default_ss = PN_MAX_SS;
+        else
+            pn_default_ss = v;
+    }
+}
+
+/* Active device's supersample factor, or the default before any open. */
+static int pn_ss(void)
+{
+    pn_device *dev = (pn_active >= 0) ? pn_devices[pn_active] : NULL;
+    return dev ? dev->ss : pn_default_ss;
 }
 
 static void pn_set_crep(pn_device *dev, int idx, pn_color_comp r,
@@ -189,6 +218,8 @@ static void pn_write_file(pn_device *dev)
     png_color colors[PN_NCOLORS];
     pn_color_comp r, g, b;
     const int extra = 16;
+    int aa = dev->ss > 1;
+    int lw = dev->w / dev->ss, lh = dev->h / dev->ss;
 
     if (dev->error) return;
     for (i = 0; i < PN_NCOLORS; i++) {
@@ -223,25 +254,87 @@ static void pn_write_file(pn_device *dev)
         return;
     }
     png_init_io(png_ptr, fp);
-    png_set_IHDR(png_ptr, info_ptr, dev->w, dev->h, 8,
-                 PNG_COLOR_TYPE_PALETTE, PNG_INTERLACE_NONE,
-                 PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
-    png_set_PLTE(png_ptr, info_ptr, colors, PN_NCOLORS);
-    {
-        png_text text[1];
-        text[0].key = "Software";
-        text[0].text = "PGPLOT Graphics Subroutine Library";
-        text[0].text_length = strlen(text[0].text);
-        text[0].compression = PNG_TEXT_COMPRESSION_NONE;
-        png_set_text(png_ptr, info_ptr, text, 1);
+    if (!aa) {
+        png_set_IHDR(png_ptr, info_ptr, dev->w, dev->h, 8,
+                     PNG_COLOR_TYPE_PALETTE, PNG_INTERLACE_NONE,
+                     PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+        png_set_PLTE(png_ptr, info_ptr, colors, PN_NCOLORS);
+        {
+            png_text text[1];
+            text[0].key = "Software";
+            text[0].text = "PGPLOT Graphics Subroutine Library";
+            text[0].text_length = strlen(text[0].text);
+            text[0].compression = PNG_TEXT_COMPRESSION_NONE;
+            png_set_text(png_ptr, info_ptr, text, 1);
+        }
+        if (dev->trans) {
+            png_byte bg_idx = 0;
+            png_set_tRNS(png_ptr, info_ptr, &bg_idx, 1, NULL);
+        }
+        png_write_info(png_ptr, info_ptr);
+        for (i = dev->h - 1; i >= 0; i--)
+            png_write_row(png_ptr, &dev->pixmap[i * dev->w]);
+    } else {
+        /* Box-filter the supersampled pixmap down to the logical size,
+         * averaging resolved RGB values.  Index 0 is the background:
+         * for transparent output its samples do not contribute to the
+         * averaged ink color and set the alpha (a fully background
+         * pixel is fully transparent). */
+        unsigned char *row = malloc((size_t)lw * (dev->trans ? 4 : 3));
+        int x, y, u, v;
+        const int tot = dev->ss * dev->ss;
+        if (!row) {
+            png_destroy_write_struct(&png_ptr, &info_ptr);
+            dev->error = 1;
+            if (fp != stdout) fclose(fp);
+            free(filename);
+            return;
+        }
+        png_set_IHDR(png_ptr, info_ptr, lw, lh, 8,
+                     dev->trans ? PNG_COLOR_TYPE_RGBA : PNG_COLOR_TYPE_RGB,
+                     PNG_INTERLACE_NONE,
+                     PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+        {
+            png_text text[1];
+            text[0].key = "Software";
+            text[0].text = "PGPLOT Graphics Subroutine Library";
+            text[0].text_length = strlen(text[0].text);
+            text[0].compression = PNG_TEXT_COMPRESSION_NONE;
+            png_set_text(png_ptr, info_ptr, text, 1);
+        }
+        png_write_info(png_ptr, info_ptr);
+        for (y = 0; y < lh; y++) {
+            unsigned char *p = row;
+            int phy = (lh - 1 - y) * dev->ss;
+            for (x = 0; x < lw; x++) {
+                int rx = 0, gx = 0, bx = 0, n = 0;
+                int px = x * dev->ss;
+                for (v = 0; v < dev->ss; v++)
+                    for (u = 0; u < dev->ss; u++) {
+                        pn_color_idx idx =
+                            dev->pixmap[(phy + v) * dev->w + px + u];
+                        if (dev->trans && idx == 0)
+                            continue;
+                        n++;
+                        rx += dev->ctable[idx * 3 + 0];
+                        gx += dev->ctable[idx * 3 + 1];
+                        bx += dev->ctable[idx * 3 + 2];
+                    }
+                if (n == 0) {
+                    *p++ = 0; *p++ = 0; *p++ = 0;
+                    if (dev->trans) *p++ = 0;
+                } else {
+                    *p++ = (unsigned char)((rx + n / 2) / n);
+                    *p++ = (unsigned char)((gx + n / 2) / n);
+                    *p++ = (unsigned char)((bx + n / 2) / n);
+                    if (dev->trans)
+                        *p++ = (unsigned char)((255 * n + tot / 2) / tot);
+                }
+            }
+            png_write_row(png_ptr, row);
+        }
+        free(row);
     }
-    if (dev->trans) {
-        png_byte bg_idx = 0;
-        png_set_tRNS(png_ptr, info_ptr, &bg_idx, 1, NULL);
-    }
-    png_write_info(png_ptr, info_ptr);
-    for (i = dev->h - 1; i >= 0; i--)
-        png_write_row(png_ptr, &dev->pixmap[i * dev->w]);
     png_write_end(png_ptr, info_ptr);
     png_destroy_write_struct(&png_ptr, &info_ptr);
     if (fp != stdout) fclose(fp);
@@ -276,10 +369,15 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *nbuf = 6;
         return;
 
-    case 3:
-        rbuf[0] = 85.0f; rbuf[1] = 85.0f; rbuf[2] = 1.0f;
+    case 3: {
+        /* Resolution: the supersample factor scales the dpi too, which
+         * makes GRPCKG scale line widths, character sizes and markers
+         * to the physical surface automatically. */
+        int ss = pn_ss();
+        rbuf[0] = 85.0f * ss; rbuf[1] = 85.0f * ss; rbuf[2] = 1.0f;
         *nbuf = 3;
         return;
+    }
 
     case 4:
         pgstr_assign(chr, chr_cap, PN_CAPABILITIES,
@@ -294,7 +392,12 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 6: {
+        /* View surface: the logical size from the environment scaled
+         * by the supersample factor -- GRPCKG sees the physical
+         * pixmap; the box filter at write time returns the output to
+         * the logical size. */
         int w = PN_DEFAULT_WIDTH, h = PN_DEFAULT_HEIGHT;
+        int ss = pn_ss();
         const char *ws = getenv("PGPLOT_PNG_WIDTH");
         const char *hs = getenv("PGPLOT_PNG_HEIGHT");
         /* NOTE: the original had a bug: width_string = "DEFAULT_WIDTH"
@@ -309,9 +412,9 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             if (v > 0) h = v;
         }
         rbuf[0] = 0.0f;
-        rbuf[1] = (float)(w - 1);
+        rbuf[1] = (float)(w * ss - 1);
         rbuf[2] = 0.0f;
-        rbuf[3] = (float)(h - 1);
+        rbuf[3] = (float)(h * ss - 1);
         *nbuf = 4;
         return;
     }
@@ -356,6 +459,7 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         dev->error = 0;
         dev->pixmap = NULL;
         dev->trans = (*mode & PN_TRANS_ON) ? 1 : 0;
+        dev->ss = pn_default_ss;
         rbuf[0] = (float)devnum;
         rbuf[1] = 1.0f;
         *nbuf = 2;
