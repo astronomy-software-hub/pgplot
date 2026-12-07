@@ -50,7 +50,11 @@ typedef struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
     SDL_Texture *texture;
+    int tex_w, tex_h;       /* texture dimensions (window size) */
+    unsigned char *scaled;  /* Lanczos-resampled frame at window size */
+    int scaled_w, scaled_h;
     Uint32 *stage;          /* ABGR8888 rows top-down, for the texture */
+    int stage_w, stage_h;
     pnr_ctx rc;             /* premultiplied RGBA buffer (raster_aa) */
     int needs_present;
     int fnpts, fptgot;      /* polygon fill state (opcode 20) */
@@ -80,23 +84,66 @@ static void sdl_drv_init(void)
 
 static void sdl_present(sdl_dev_t *dev)
 {
-    int x, y;
-    if (!dev->window || !dev->renderer || !dev->texture || !dev->stage)
+    int x, y, ww = dev->rc.w, wh = dev->rc.h;
+    const unsigned char *pix = dev->rc.px;
+    if (!dev->window || !dev->renderer || dev->rc.px == NULL)
         return;
-    /* Engine buffer: premultiplied RGBA, row 0 at the bottom.  The
+    /* On-screen resampling: if the user resized the window, resample
+     * the retained frame to the window size with Lanczos-3 instead of
+     * letting the texture unit stretch it. */
+    if (dev->window) {
+        int w, h;
+        SDL_GetWindowSize(dev->window, &w, &h);
+        if (w > 0 && h > 0 && (w != ww || h != wh)) {
+            if (dev->scaled_w != w || dev->scaled_h != h) {
+                free(dev->scaled);
+                dev->scaled = malloc((size_t)w * (size_t)h * 4);
+                dev->scaled_w = dev->scaled ? w : 0;
+                dev->scaled_h = dev->scaled ? h : 0;
+            }
+            if (dev->scaled != NULL &&
+                pnr_resample(dev->rc.px, dev->rc.w, dev->rc.h,
+                             dev->scaled, w, h)) {
+                pix = dev->scaled;
+                ww = w;
+                wh = h;
+            }
+        }
+    }
+    /* Recreate the texture when the target size changes. */
+    if (dev->texture == NULL || dev->tex_w != ww || dev->tex_h != wh) {
+        if (dev->texture)
+            SDL_DestroyTexture(dev->texture);
+        dev->texture = SDL_CreateTexture(dev->renderer,
+            SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
+            ww, wh);
+        dev->tex_w = ww;
+        dev->tex_h = wh;
+        if (dev->texture == NULL)
+            return;
+    }
+    if (dev->stage == NULL || dev->stage_w != ww || dev->stage_h != wh) {
+        free(dev->stage);
+        dev->stage = malloc((size_t)ww * (size_t)wh * sizeof(Uint32));
+        dev->stage_w = dev->stage ? ww : 0;
+        dev->stage_h = dev->stage ? wh : 0;
+        if (dev->stage == NULL)
+            return;
+    }
+    /* Frame buffer: premultiplied RGBA, row 0 at the bottom.  The
      * window is opaque, alpha 255 everywhere, so premultiplied values
      * pass straight through; SDL_PIXELFORMAT_ABGR8888 packs channels
      * as A:B:G:R from the most significant byte. */
-    for (y = 0; y < dev->rc.h; y++) {
+    for (y = 0; y < wh; y++) {
         const unsigned char *src =
-            &dev->rc.px[(size_t)(dev->rc.h - 1 - y) * dev->rc.w * 4];
-        Uint32 *dst = &dev->stage[(size_t)y * dev->rc.w];
-        for (x = 0; x < dev->rc.w; x++, src += 4)
+            &pix[(size_t)(wh - 1 - y) * (size_t)ww * 4];
+        Uint32 *dst = &dev->stage[(size_t)y * (size_t)ww];
+        for (x = 0; x < ww; x++, src += 4)
             dst[x] = 0xFF000000u | ((Uint32)src[2] << 16) |
                      ((Uint32)src[1] << 8) | (Uint32)src[0];
     }
     SDL_UpdateTexture(dev->texture, NULL, dev->stage,
-                      dev->rc.w * sizeof(Uint32));
+                      ww * sizeof(Uint32));
     SDL_RenderClear(dev->renderer);
     SDL_RenderCopy(dev->renderer, dev->texture, NULL, NULL);
     SDL_RenderPresent(dev->renderer);
@@ -334,6 +381,7 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         if (dev->window) SDL_DestroyWindow(dev->window);
         pnr_free(&dev->rc);
         free(dev->stage);
+        free(dev->scaled);
         free(dev);
         sdl_devs[sdl_active] = NULL;
         sdl_active = -1;
@@ -344,12 +392,13 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         int h = nintf_(rbuf[1]) + 1;
         if (!dev) return;
         if (dev->texture) SDL_DestroyTexture(dev->texture);
-        dev->texture = SDL_CreateTexture(dev->renderer,
-            SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING,
-            w, h);
+        dev->texture = NULL;
+        dev->tex_w = dev->tex_h = 0;
         free(dev->stage);
-        dev->stage = malloc((size_t)w * (size_t)h * sizeof(Uint32));
-        if (!dev->stage) return;
+        dev->stage = NULL;
+        free(dev->scaled);
+        dev->scaled = NULL;
+        dev->scaled_w = dev->scaled_h = 0;
         pnr_set_lw_units(&dev->rc, 1);
         if (!pnr_set_size(&dev->rc, w, h)) return;
         dev->npages++;

@@ -175,7 +175,11 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 
 环境变量与原版一致（`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等）；PDF 驱动新增 `PGPLOT_PDF_WIDTH/HEIGHT`；`PGOPEN('?')` 交互选择设备。`/PNG` 驱动默认输出现代化：1700×1360 @ 170 dpi（即原版 10×8 英寸版面、两倍像素；可用 `PGPLOT_PNG_WIDTH/HEIGHT` 覆盖，dpi 随宽度等比缩放，物理宽度恒为 10 英寸），并默认抗锯齿（`PGPLOT_PNG_AA` 默认 1，`0` 关闭并保持原调色板格式；输出 RGB，`/TPNG` 为 RGBA）。
 
-光栅/窗口引擎的覆盖率混合在**线性光空间**进行（γ=2.2，`PGPLOT_PNG_GAMMA` 可覆盖），并使用亚像素几何；矩形填充按**精确小数面积覆盖率**混合，而非对齐到像素网格。需要更高画质时，`PGPLOT_PNG_SUPERSAMPLE=2`（最大 4）以 2×2（或 N×N）子像素分辨率栅格化——FreeType 文字也在高分辨率下无 hinting 渲染——再用可分离的 **Lanczos-3** 滤波器降采样：曲线与文字明显更平滑，渲染耗时约 4 倍；默认 `1` 关闭。交互式 SDL 窗口请求后端最高质量的纹理过滤（`SDL_HINT_RENDER_SCALE_QUALITY=best`），窗口缩放时平滑重采样而非最近邻。
+光栅/窗口引擎的覆盖率混合在**线性光空间**进行（γ=2.2，`PGPLOT_PNG_GAMMA` 可覆盖），并使用亚像素几何；矩形填充按**精确小数面积覆盖率**混合，多边形填充计算**多边形与像素的精确相交面积**（即 Agg cell 栅格器的结果，无子扫描线量化）。FreeType 文字在所有倍率下都按亚像素坐标定位（26.6 定点 delta）；超采样时还在高分辨率下无 hinting 渲染。
+
+需要更高画质时，`PGPLOT_PNG_SUPERSAMPLE=2`（最大 4）以 2×2（或 N×N）子像素分辨率栅格化，再用可分离的 **Lanczos-3** 滤波器降采样：曲线与文字明显更平滑，渲染耗时约 4 倍；默认 `1` 关闭。交互式 SDL 窗口在用户缩放窗口时用同一个 Lanczos-3 滤波器重采样整帧，而不是拉伸纹理；同时请求后端最高质量的纹理过滤（`SDL_HINT_RENDER_SCALE_QUALITY=best`）作为后备。
+
+PGPLOT 的图像 API 按定义把数组采样到设备像素网格（没有 `imshow` 那样的插值参数）；引擎按面积正确地绘制这些像素块，超采样下最终滤波保证其边缘干净。
 
 ## 字体与原生文字
 

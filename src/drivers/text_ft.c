@@ -221,8 +221,9 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
 {
     FT_Face face;
     FT_Matrix m;
+    FT_Vector delta;
     double rad;
-    float cap64, adv;
+    float cap64, adv, ix, iy;
     int sizepx, ss = pnr_ss(c);
 
     if (c == NULL || c->px == NULL || code < 32 || code > 126 ||
@@ -250,23 +251,29 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
     m.xy = (FT_Fixed)(-sin(rad) * 65536.0);
     m.yx = (FT_Fixed)(sin(rad) * 65536.0);
     m.yy = (FT_Fixed)(cos(rad) * 65536.0);
-    FT_Set_Transform(face, &m, NULL);
+    /* Subpixel positioning: pass the fractional part of the pen
+     * position to FreeType as a 26.6 device-space delta, so glyphs
+     * are rasterised at their true position instead of snapping to
+     * the pixel grid (Agg-style; works with hinting too). */
+    ix = ss > 1 ? x * (float)ss : x;
+    iy = ss > 1 ? y * (float)ss : y;
+    delta.x = (FT_Pos)((ix - floorf(ix)) * 64.0);
+    delta.y = (FT_Pos)((iy - floorf(iy)) * 64.0);
+    FT_Set_Transform(face, &m, &delta);
     if (FT_Load_Char(face, code,
                      ss > 1 ? (FT_LOAD_RENDER | FT_LOAD_NO_HINTING)
                             : FT_LOAD_RENDER) != 0)
         return 0.0f;
     if (ss > 1) {
         ft_blend_int(c, face->glyph,
-                     (int)floorf(x * (float)ss + 0.5f) +
-                         face->glyph->bitmap_left,
-                     (int)floorf(y * (float)ss + 0.5f) +
-                         face->glyph->bitmap_top,
+                     (int)floorf(ix) + face->glyph->bitmap_left,
+                     (int)floorf(iy) + face->glyph->bitmap_top,
                      pnr_ink(c, c->cindex));
         adv = (float)(face->glyph->advance.x / 64.0) / (float)ss;
     } else {
         ft_blend(c, face->glyph,
-                 (int)floorf(x + 0.5f) + face->glyph->bitmap_left,
-                 (int)floorf(y + 0.5f) + face->glyph->bitmap_top,
+                 (int)floorf(x) + face->glyph->bitmap_left,
+                 (int)floorf(y) + face->glyph->bitmap_top,
                  pnr_ink(c, c->cindex));
         adv = (float)(face->glyph->advance.x / 64.0);
     }

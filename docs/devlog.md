@@ -297,3 +297,12 @@
 - **构建**：系统已装 FreeType，重新 configure 后探测成功（此前构建未启用）；PNG/SDL/XW 原生文字路径现可本地验证
 - **验证**：example_fonts 标题 3× 放大对比（hinted 位图 vs unhinted 超采样）边缘更均匀；example_showcase ss=2 标题居中、色条、图像正常；PNG/SDL/XW/PPM 四驱动冒烟；CTest 4/4
 - **备注**：SDL2 无保留模式，窗口缩放只能走后端 best 过滤而非真 Lanczos；图像行仍以整数设备坐标送入驱动（图像本身是像素网格）
+
+## 2026-12-07 — 向 Agg 靠拢（三）：精确多边形 + 亚像素文本 + SDL Lanczos
+
+- **精确多边形覆盖率**：`pnr_fill_polygon` 由“每像素 8 条子扫描线”改为**多边形逐像素裁剪 + 面积精确计算**（Sutherland–Hodgman 四半平面裁剪 + 鞋带公式），每个像素的覆盖率即多边形与该像素正方形的精确相交面积——Agg cell 栅格器的结果。全视口多边形 1700×1360 在无优化构建下约 0.58 s，典型小多边形开销可忽略
+- **亚像素文本（ss=1）**：`pgt_ft_draw_glyph` 把笔位小数部分以 26.6 定点 delta 传给 FreeType，字形按真实位置栅格化而非吸附像素网格（保留 hinting，小字号仍清晰）；超采样路径同样使用 delta
+- **SDL 窗口缩放 Lanczos**：新增通用可分离 `pnr_resample()`；`sdl_present` 检测窗口尺寸与帧尺寸不一致时，先用 Lanczos-3 把保留帧重采样到窗口尺寸再上传纹理（纹理随尺寸重建、stage/scaled 缓冲按尺寸跟踪），不再依赖纹理拉伸
+- **图像行（说明）**：PGPLOT 图像 API 按定义把数组采样到设备像素网格（无插值参数），整数设备坐标是该模型的固有语义；引擎按面积正确绘制像素块，超采样下最终滤波保证边缘干净——此项无需改动
+- **验证**：填色三角形/四边形边缘平滑；example_contour/image/histogram/showcase/fonts 冒烟；SDL 窗口 1200×960→640×520 缩放后内容完整平滑；CTest 4/4
+- **备注**：SDL2 无保留模式，缩放时用 Lanczos 重采样当前帧而非重新执行绘图（矢量几何不会重新栅格化）

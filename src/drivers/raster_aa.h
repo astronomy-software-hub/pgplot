@@ -353,27 +353,71 @@ static inline void pnr_put_pixel(pnr_ctx *c, int x, int y, int idx)
         }
 }
 
-/* Filled polygon: per pixel row, 8 sub-scanlines in float precision;
- * a pixel's coverage is the accumulated exact inside-span overlap
- * along x.  Even-odd pairing, matching GRFA's software scan.  With
- * supersampling the scan runs on the subpixel grid. */
+/* Clip a polygon against one axis-aligned half-plane.  The output
+ * arrays must have room for n+1 vertices. */
+static inline int pnr_clip_half(const float *ix, const float *iy, int n,
+                                float *ox, float *oy,
+                                int axis, int greater, float v)
+{
+    int i, m = 0;
+    for (i = 0; i < n; i++) {
+        int j = (i + 1) % n;
+        float vi = axis ? iy[i] : ix[i];
+        float vj = axis ? iy[j] : ix[j];
+        int ini = greater ? (vi >= v) : (vi <= v);
+        int inj = greater ? (vj >= v) : (vj <= v);
+        if (ini) {
+            ox[m] = ix[i];
+            oy[m] = iy[i];
+            m++;
+        }
+        if (ini != inj) {
+            float t = (v - vi) / (vj - vi);
+            ox[m] = ix[i] + t * (ix[j] - ix[i]);
+            oy[m] = iy[i] + t * (iy[j] - iy[i]);
+            m++;
+        }
+    }
+    return m;
+}
+
+static inline float pnr_poly_area(const float *x, const float *y, int n)
+{
+    float a = 0.0f;
+    int i;
+    for (i = 0; i < n; i++) {
+        int j = (i + 1) % n;
+        a += x[i] * y[j] - x[j] * y[i];
+    }
+    return 0.5f * fabsf(a);
+}
+
+/* Filled polygon with exact area coverage: each pixel is the polygon
+ * clipped to that pixel's square, and the coverage is the clipped
+ * area.  This is the Agg cell-rasterizer result without quantisation
+ * (no sub-scanline sampling).  With supersampling the clip runs on
+ * the subpixel grid. */
 static inline void pnr_fill_polygon(pnr_ctx *c, int n,
                                     const float *px, const float *py)
 {
     const unsigned char *rgb;
-    float *xs;
     float *sx = NULL, *sy = NULL;
+    float *ax = NULL, *ay = NULL, *bx = NULL, *by = NULL;
     float minx, maxx, miny, maxy;
     int ss = pnr_ss(c);
-    int erase, row, i, k, xa, xb, ya, yb;
+    int erase, i, xa, xb, ya, yb, x, y;
 
     if (c->px == NULL || n < 3)
         return;
-    xs = malloc(sizeof(float) * (size_t)n);
-    sx = malloc(sizeof(float) * (size_t)n);
-    sy = malloc(sizeof(float) * (size_t)n);
-    if (xs == NULL || sx == NULL || sy == NULL) {
-        free(xs); free(sx); free(sy);
+    sx = malloc(sizeof(float) * (size_t)(n + 8));
+    sy = malloc(sizeof(float) * (size_t)(n + 8));
+    ax = malloc(sizeof(float) * (size_t)(n + 16));
+    ay = malloc(sizeof(float) * (size_t)(n + 16));
+    bx = malloc(sizeof(float) * (size_t)(n + 16));
+    by = malloc(sizeof(float) * (size_t)(n + 16));
+    if (sx == NULL || sy == NULL || ax == NULL || ay == NULL ||
+        bx == NULL || by == NULL) {
+        free(sx); free(sy); free(ax); free(ay); free(bx); free(by);
         return;
     }
     for (i = 0; i < n; i++) {
@@ -391,72 +435,38 @@ static inline void pnr_fill_polygon(pnr_ctx *c, int n,
         if (sy[i] < miny) miny = sy[i];
         if (sy[i] > maxy) maxy = sy[i];
     }
-    xa = (int)floorf(minx) - 1;
-    xb = (int)ceilf(maxx) + 1;
-    ya = (int)floorf(miny) - 1;
-    yb = (int)ceilf(maxy) + 1;
+    xa = (int)floorf(minx);
+    xb = (int)ceilf(maxx);
+    ya = (int)floorf(miny);
+    yb = (int)ceilf(maxy);
     if (xa < 0) xa = 0;
     if (ya < 0) ya = 0;
-    if (xb > c->iw - 1) xb = c->iw - 1;
-    if (yb > c->ih - 1) yb = c->ih - 1;
-    {
-        int *acc = calloc(sizeof(int), (size_t)(xb - xa + 1));
-        if (acc == NULL) {
-            free(xs); free(sx); free(sy);
-            return;
+    if (xb > c->iw) xb = c->iw;
+    if (yb > c->ih) yb = c->ih;
+    for (y = ya; y < yb; y++) {
+        for (x = xa; x < xb; x++) {
+            int m;
+            float area, cov;
+            /* Quick reject: pixel centre outside the bounding box of
+             * the row's polygon is handled by the clip (m < 3). */
+            m = pnr_clip_half(sx, sy, n, ax, ay, 0, 1, (float)x);
+            if (m < 3) continue;
+            m = pnr_clip_half(ax, ay, m, bx, by, 0, 0, (float)(x + 1));
+            if (m < 3) continue;
+            m = pnr_clip_half(bx, by, m, ax, ay, 1, 1, (float)y);
+            if (m < 3) continue;
+            m = pnr_clip_half(ax, ay, m, bx, by, 1, 0, (float)(y + 1));
+            if (m < 3) continue;
+            area = pnr_poly_area(bx, by, m);
+            if (area <= 1e-6f)
+                continue;
+            cov = area * 255.0f;
+            if (cov > 255.0f) cov = 255.0f;
+            pnr_blend_internal(c, x, y, rgb, (int)(cov + 0.5f));
         }
-        for (row = ya; row <= yb; row++) {
-            int sub, xx;
-            memset(acc, 0, sizeof(int) * (size_t)(xb - xa + 1));
-            for (sub = 0; sub < PNR_FILL_SUB; sub++) {
-                float ys = row + (sub + 0.5f) / (float)PNR_FILL_SUB;
-                int nc = 0;
-                for (i = 0; i < n; i++) {
-                    int j = (i + 1) % n;
-                    float y0 = sy[i], y1 = sy[j];
-                    if ((y0 <= ys && ys < y1) || (y1 <= ys && ys < y0)) {
-                        float t = (ys - y0) / (y1 - y0);
-                        xs[nc++] = sx[i] + t * (sx[j] - sx[i]);
-                        if (nc > n)
-                            break;
-                    }
-                }
-                for (i = 1; i < nc; i++) {
-                    float v = xs[i];
-                    for (k = i - 1; k >= 0 && xs[k] > v; k--)
-                        xs[k + 1] = xs[k];
-                    xs[k + 1] = v;
-                }
-                for (i = 0; i + 1 < nc; i += 2) {
-                    float a = xs[i], b = xs[i + 1];
-                    int c0, c1;
-                    if (b < (float)xa || a > (float)(xb + 1))
-                        continue;
-                    c0 = a > (float)xa ? (int)floorf(a) : xa;
-                    c1 = b < (float)(xb + 1) ? (int)ceilf(b) : xb + 1;
-                    for (xx = c0; xx < c1; xx++) {
-                        float lo = a > (float)xx ? a : (float)xx;
-                        float hi = b < (float)(xx + 1) ? b
-                                                       : (float)(xx + 1);
-                        float ov = hi - lo;
-                        if (ov > 0.0f)
-                            acc[xx - xa] +=
-                                (int)(ov * 255.0f / PNR_FILL_SUB + 0.5f);
-                    }
-                }
-            }
-            for (xx = xa; xx <= xb; xx++) {
-                int cv = acc[xx - xa];
-                if (cv > 0)
-                    pnr_blend_internal(c, xx, row, rgb,
-                                       cv > 255 ? 255 : cv);
-            }
-        }
-        free(acc);
     }
-    free(xs);
-    free(sx);
-    free(sy);
+    free(sx); free(sy);
+    free(ax); free(ay); free(bx); free(by);
 }
 
 /* Lanczos-3 kernel. */
@@ -561,6 +571,93 @@ static inline const unsigned char *pnr_output(pnr_ctx *c)
     free(wx);
     free(acc);
     return c->out;
+}
+
+/*
+ * General Lanczos-3 resampler used for on-screen scaling: resample a
+ * premultiplied-RGBA image of sw x sh (row 0 at the bottom) to
+ * dw x dh, same layout.  Returns 0 on allocation failure.
+ */
+static inline int pnr_resample(const unsigned char *src, int sw, int sh,
+                               unsigned char *dst, int dw, int dh)
+{
+    float *hbuf;
+    float scale_x, scale_y;
+    int ox, oy, ch, ix;
+
+    if (src == NULL || dst == NULL || sw < 1 || sh < 1 || dw < 1 || dh < 1)
+        return 0;
+    hbuf = malloc((size_t)dw * (size_t)sh * 4 * sizeof(float));
+    if (hbuf == NULL)
+        return 0;
+    scale_x = (float)sw / (float)dw;
+    scale_y = (float)sh / (float)dh;
+
+    /* Horizontal pass: source rows -> dw-wide float rows. */
+    for (oy = 0; oy < sh; oy++) {
+        const unsigned char *row = src + (size_t)oy * (size_t)sw * 4;
+        for (ox = 0; ox < dw; ox++) {
+            float cx = ((float)ox + 0.5f) * scale_x - 0.5f;
+            float supp = scale_x > 1.0f ? scale_x : 1.0f;
+            int i0 = (int)floorf(cx - 3.0f * supp);
+            int i1 = (int)ceilf(cx + 3.0f * supp);
+            float r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f, sum = 0.0f;
+            for (ix = i0; ix <= i1; ix++) {
+                float d = ((float)ix - cx) / supp;
+                float w = pnr_lanczos(d);
+                int cl = ix < 0 ? 0 : (ix >= sw ? sw - 1 : ix);
+                const unsigned char *p = row + (size_t)cl * 4;
+                r += w * p[0];
+                g += w * p[1];
+                b += w * p[2];
+                a += w * p[3];
+                sum += w;
+            }
+            if (sum != 0.0f) { r /= sum; g /= sum; b /= sum; a /= sum; }
+            hbuf[((size_t)oy * (size_t)dw + (size_t)ox) * 4 + 0] = r;
+            hbuf[((size_t)oy * (size_t)dw + (size_t)ox) * 4 + 1] = g;
+            hbuf[((size_t)oy * (size_t)dw + (size_t)ox) * 4 + 2] = b;
+            hbuf[((size_t)oy * (size_t)dw + (size_t)ox) * 4 + 3] = a;
+        }
+    }
+    /* Vertical pass: resample columns of hbuf into dst. */
+    for (oy = 0; oy < dh; oy++) {
+        float cy = ((float)oy + 0.5f) * scale_y - 0.5f;
+        float supp = scale_y > 1.0f ? scale_y : 1.0f;
+        int j0 = (int)floorf(cy - 3.0f * supp);
+        int j1 = (int)ceilf(cy + 3.0f * supp);
+        for (ox = 0; ox < dw; ox++) {
+            float r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f, sum = 0.0f;
+            int iy;
+            for (iy = j0; iy <= j1; iy++) {
+                float d = ((float)iy - cy) / supp;
+                float w = pnr_lanczos(d);
+                int cl = iy < 0 ? 0 : (iy >= sh ? sh - 1 : iy);
+                const float *p =
+                    &hbuf[((size_t)cl * (size_t)dw + (size_t)ox) * 4];
+                r += w * p[0];
+                g += w * p[1];
+                b += w * p[2];
+                a += w * p[3];
+                sum += w;
+            }
+            if (sum != 0.0f) { r /= sum; g /= sum; b /= sum; a /= sum; }
+            {
+                unsigned char *q =
+                    &dst[((size_t)oy * (size_t)dw + (size_t)ox) * 4];
+                float v[4];
+                v[0] = r; v[1] = g; v[2] = b; v[3] = a;
+                for (ch = 0; ch < 4; ch++) {
+                    float c2 = v[ch];
+                    if (c2 < 0.0f) c2 = 0.0f;
+                    if (c2 > 255.0f) c2 = 255.0f;
+                    q[ch] = (unsigned char)(c2 + 0.5f);
+                }
+            }
+        }
+    }
+    free(hbuf);
+    return 1;
 }
 
 #endif /* PGPLOT_RASTER_AA_H */
