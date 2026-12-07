@@ -179,18 +179,41 @@ if(X11_FOUND)
 endif()
 if(SDL2_FOUND)
   target_include_directories(pgplot_core PUBLIC ${SDL2_INCLUDE_DIRS})
+elseif(SDL2PC_FOUND)          # SDL2 found via pkg-config in the top level
+  target_include_directories(pgplot_core PUBLIC ${SDL2PC_INCLUDE_DIRS})
 endif()
 
-# Optional FreeType: native (outline) text rasterization in the /PNG
-# driver.  Without it the driver keeps the Hershey stroke text.
+# Optional FreeType: native (outline) text rasterization shared by the
+# raster/window drivers (PNG, SDL, XW).  Without it they keep the
+# Hershey stroke text.
 find_package(Freetype QUIET)
 if(FREETYPE_FOUND)
   target_compile_definitions(pgplot_core PRIVATE PN_HAVE_FREETYPE)
   target_sources(pgplot_core PRIVATE drivers/text_ft.c)
   target_include_directories(pgplot_core PUBLIC ${FREETYPE_INCLUDE_DIRS})
-  message(STATUS "FreeType found: /PNG native text enabled")
+  message(STATUS "FreeType found: outline text enabled (PNG/SDL/XW)")
 else()
-  message(STATUS "FreeType not found: /PNG text falls back to Hershey strokes")
+  message(STATUS "FreeType not found: PNG/SDL/XW text falls back to Hershey strokes")
+endif()
+
+# Link libraries for the final targets: only from dependencies that
+# were actually found (referencing e.g. ${FREETYPE_LIBRARIES} after a
+# failed find_package yields a NOTFOUND variable and breaks the
+# generate step).
+set(PGPLOT_LINK_LIBS)
+if(PNG_FOUND)
+  list(APPEND PGPLOT_LINK_LIBS ${PNG_LIBRARIES})
+endif()
+if(SDL2_FOUND)
+  list(APPEND PGPLOT_LINK_LIBS ${SDL2_LIBRARIES})
+elseif(SDL2PC_FOUND)
+  list(APPEND PGPLOT_LINK_LIBS ${SDL2PC_LIBRARIES})
+endif()
+if(X11_FOUND)
+  list(APPEND PGPLOT_LINK_LIBS ${X11_LIBRARIES})
+endif()
+if(FREETYPE_FOUND)
+  list(APPEND PGPLOT_LINK_LIBS ${FREETYPE_LIBRARIES})
 endif()
 target_compile_options(pgplot_core PRIVATE -Wall -W -Wno-unused-parameter)
 
@@ -202,8 +225,7 @@ if(PGPLOT_BUILD_SHARED)
     OUTPUT_NAME pgplot
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PGPLOT_SOVERSION})
-  target_link_libraries(pgplot PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES}
-    ${X11_LIBRARIES} ${FREETYPE_LIBRARIES})
+  target_link_libraries(pgplot PRIVATE ${PGPLOT_LINK_LIBS})
   install(TARGETS pgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 
@@ -212,8 +234,7 @@ if(PGPLOT_BUILD_STATIC)
   set_target_properties(pgplot_static PROPERTIES
     OUTPUT_NAME pgplot
     CLEAN_DIRECT_OUTPUT 1)
-  target_link_libraries(pgplot_static PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES}
-    ${X11_LIBRARIES} ${FREETYPE_LIBRARIES})
+  target_link_libraries(pgplot_static PRIVATE ${PGPLOT_LINK_LIBS})
   install(TARGETS pgplot_static ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 

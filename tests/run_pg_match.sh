@@ -22,8 +22,12 @@ mkdir -p "$BIN_DIR"
 #    needs GFORTRAN_UNBUFFERED_ALL=1 so Fortran WRITEs hit stdout
 #    immediately -- otherwise the libgfortran buffer flushes at exit
 #    and the two C/Fortran streams interleave non-chronologically.
+#    PGPLOT_NATIVE_TEXT=0 pins the new library to the Hershey stroke
+#    text so the comparison stays like-for-like against the original
+#    (native outline text is on by default for capable drivers).
 env -u PGPLOT_DIR -u PGPLOT_FONT -u PGPLOT_RGB -u PGPLOT_DEV -u PGPLOT_TYPE \
-    PGPLOT_DEBUG=1 "$BIN_DIR/test_pg_new" > "$BIN_DIR/out_new.txt"
+    PGPLOT_DEBUG=1 PGPLOT_NATIVE_TEXT=0 \
+    "$BIN_DIR/test_pg_new" > "$BIN_DIR/out_new.txt"
 env -u PGPLOT_DIR -u PGPLOT_FONT -u PGPLOT_RGB -u PGPLOT_DEV -u PGPLOT_TYPE \
     PGPLOT_DEBUG=1 GFORTRAN_UNBUFFERED_ALL=1 \
     LD_LIBRARY_PATH="$(dirname "$REF_LIB"):$LD_LIBRARY_PATH" \
@@ -57,7 +61,8 @@ fi
 # own directory; the volatile %%For/%%CreationDate lines are stripped.
 mkdir -p "$BIN_DIR/ps_new" "$BIN_DIR/ps_ref"
 (cd "$BIN_DIR/ps_new" && env -u PGPLOT_DIR -u PGPLOT_FONT -u PGPLOT_RGB \
-    -u PGPLOT_DEV -u PGPLOT_TYPE "$BIN_DIR/test_pg_new" /ps \
+    -u PGPLOT_DEV -u PGPLOT_TYPE PGPLOT_NATIVE_TEXT=0 \
+    "$BIN_DIR/test_pg_new" /ps \
     > run.log 2>&1)
 (cd "$BIN_DIR/ps_ref" && env -u PGPLOT_DIR -u PGPLOT_RGB \
     -u PGPLOT_DEV -u PGPLOT_TYPE PGPLOT_DEBUG=1 GFORTRAN_UNBUFFERED_ALL=1 \
