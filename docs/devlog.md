@@ -234,3 +234,12 @@
 - **兼容性**：C11 是 C99 的超集，现有代码零修改即可编译；暂未使用 `_Static_assert`/`_Generic`/atomics 等 C11 新特性
 - **验证**：全量重编译，`compile_commands.json` 中 150 个编译单元全部为 `-std=c11`；CTest 4/4（fstr/font/pgmatch/native）
 - **说明**：devlog 历史条目保留当时的 C99 表述
+
+## 2026-12-07 — 修复 FreeType 缺失时 CMake generate 失败 + 对照脚本原生文字钉死
+
+- **问题**：`cmake -B build` 在无 FreeType 的机器上报 `FREETYPE_LIBRARY ... set to NOTFOUND`，generate 失败（src/CMakeLists.txt 无条件引用 `${FREETYPE_LIBRARIES}`；find_package(Freetype) 失败后该变量仍指向 NOTFOUND 占位）
+- **修复**：新增 `PGPLOT_LINK_LIBS`——仅从**已找到**的依赖（PNG、SDL2【含 pkg-config 回退 SDL2PC_*】、X11、FreeType）逐项追加；两个最终目标统一链接该列表；SDL2 经 pkg-config 发现时补充 include/link 路径（原实现漏掉 SDL2PC_* 分支）；FreeType 状态消息更正为覆盖 PNG/SDL/XW 三个消费者
+- **连带修复**：原生文字默认开启（前序提交 4b82b8b）后，pgmatch 的 PS 逐字节对照失配（新库原生字形 vs 原库 Hershey）——run_pg_match.sh 对新库两次运行固定 `PGPLOT_NATIVE_TEXT=0`，保持同口径笔画对照（native 路径由 CTest `native` 覆盖）
+- **基线**：/tmp/pgplot-ref 再次被系统清理，按 P0 流程重建（bootstrap + configure + make，build → src 布局对齐 run_pg_match.sh 路径）
+- **验证**：无 FreeType 环境 configure/generate/build 全绿；CTest 4/4（fstr/font/pgmatch/native）在新旧两个 build 树均通过；example_fonts/example_contour /pdf 冒烟正常
+- **备注**：本机未装 freetype dev，已找到分支（PN_HAVE_FREETYPE）未编译验证；如需启用 PNG/SDL/XW 轮廓文字：`sudo apt install libfreetype-dev` 后重新 configure
