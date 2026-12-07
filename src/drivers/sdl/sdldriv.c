@@ -136,25 +136,46 @@ static void sdl_blit(sdl_dev_t *dev, const unsigned char *pix,
         if (dev->texture == NULL)
             return;
     }
-    if (dev->stage == NULL || dev->stage_w != ww || dev->stage_h != wh) {
-        free(dev->stage);
-        dev->stage = malloc((size_t)ww * (size_t)wh * sizeof(Uint32));
-        dev->stage_w = dev->stage ? ww : 0;
-        dev->stage_h = dev->stage ? wh : 0;
-        if (dev->stage == NULL)
-            return;
+    /* The engine buffer is already premultiplied RGBA, which is byte
+     * for byte what an ABGR8888 streaming texture holds on a
+     * little-endian host, so only a row-wise vertical flip is needed.
+     * Locking the texture and memcpy-ing whole rows avoids the old
+     * per-pixel Uint32 assembly and the extra staging copy. */
+    {
+        void *pixels = NULL;
+        int pitch = 0;
+        if (SDL_LockTexture(dev->texture, NULL, &pixels, &pitch) == 0) {
+            for (y = 0; y < wh; y++) {
+                const unsigned char *src =
+                    &pix[(size_t)(wh - 1 - y) * (size_t)ww * 4];
+                memcpy((unsigned char *)pixels + (size_t)y * (size_t)pitch,
+                       src, (size_t)ww * 4);
+            }
+            SDL_UnlockTexture(dev->texture);
+        } else {
+            /* Fallback: convert through the staging buffer. */
+            if (dev->stage == NULL || dev->stage_w != ww ||
+                dev->stage_h != wh) {
+                free(dev->stage);
+                dev->stage = malloc((size_t)ww * (size_t)wh *
+                                    sizeof(Uint32));
+                dev->stage_w = dev->stage ? ww : 0;
+                dev->stage_h = dev->stage ? wh : 0;
+                if (dev->stage == NULL)
+                    return;
+            }
+            for (y = 0; y < wh; y++) {
+                const unsigned char *src =
+                    &pix[(size_t)(wh - 1 - y) * (size_t)ww * 4];
+                Uint32 *dst = &dev->stage[(size_t)y * (size_t)ww];
+                for (x = 0; x < ww; x++, src += 4)
+                    dst[x] = 0xFF000000u | ((Uint32)src[2] << 16) |
+                             ((Uint32)src[1] << 8) | (Uint32)src[0];
+            }
+            SDL_UpdateTexture(dev->texture, NULL, dev->stage,
+                              ww * sizeof(Uint32));
+        }
     }
-    for (y = 0; y < wh; y++) {
-        const unsigned char *src =
-            &pix[(size_t)(wh - 1 - y) * (size_t)ww * 4];
-        Uint32 *dst = &dev->stage[(size_t)y * (size_t)ww];
-        for (x = 0; x < ww; x++, src += 4)
-            dst[x] = 0xFF000000u | ((Uint32)src[2] << 16) |
-                     ((Uint32)src[1] << 8) | (Uint32)src[0];
-    }
-    SDL_UpdateTexture(dev->texture, NULL, dev->stage,
-                      ww * sizeof(Uint32));
-    SDL_RenderClear(dev->renderer);
     SDL_RenderCopy(dev->renderer, dev->texture, NULL, NULL);
     SDL_RenderPresent(dev->renderer);
     dev->needs_present = 0;
@@ -174,6 +195,16 @@ static void sdl_present(sdl_dev_t *dev)
         int w = 0, h = 0;
         SDL_GetWindowSize(dev->window, &w, &h);
         if (w > 0 && h > 0 && (w != ww || h != wh)) {
+            /* Window managers often adjust a requested size by a few
+             * pixels (e.g. 1200x960 -> 1198x958).  A CPU Lanczos
+             * resample for such a tiny mismatch would run on every
+             * present; let the texture filter handle it instead. */
+            int dw = w > ww ? w - ww : ww - w;
+            int dh = h > wh ? h - wh : wh - h;
+            if (dw <= 4 && dh <= 4) {
+                sdl_blit(dev, pix, ww, wh);
+                return;
+            }
             if (dev->replay_px != NULL && dev->replay_w == w &&
                 dev->replay_h == h && dev->replay_serial == dev->rec.n) {
                 pix = dev->replay_px;
@@ -519,9 +550,24 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
          * stretched, so ask for the best available filter (Lanczos-like
          * anisotropic filtering where the backend offers it). */
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "best");
-        newdev->renderer = SDL_CreateRenderer(
-            newdev->window, -1, SDL_RENDERER_ACCELERATED |
-                                SDL_RENDERER_PRESENTVSYNC);
+        {
+            /* PGPLOT_SDL_VSYNC=0 removes the vblank wait (useful for
+             * benchmarks and remote/软件 rendering, where a blocked
+             * present can dominate frame time). */
+            int vsync = 1;
+            char vb[16];
+            int vl;
+            grgenv_("SDL_VSYNC", vb, &vl, 9, (int)sizeof(vb));
+            if (vl > 0 &&
+                (vb[0] == '0' ||
+                 (vl >= 2 && (vb[0] == 'n' || vb[0] == 'N') &&
+                  (vb[1] == 'o' || vb[1] == 'O'))))
+                vsync = 0;
+            newdev->renderer = SDL_CreateRenderer(
+                newdev->window, -1,
+                SDL_RENDERER_ACCELERATED |
+                    (vsync ? SDL_RENDERER_PRESENTVSYNC : 0));
+        }
         if (!newdev->renderer)
             newdev->renderer = SDL_CreateRenderer(
                 newdev->window, -1, SDL_RENDERER_SOFTWARE);
