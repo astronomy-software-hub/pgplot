@@ -18,9 +18,42 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 | 原版 17 个 Fortran demo（pgdemo1~17）链接新库运行 | 全部通过 |
 | 驱动调用逐操作码计数对比（`PGPLOT_DEBUG`） | 17/17 与原版一致 |
 | PostScript / PNG 输出 golden 文件对比 | 逐字节一致（归一化日期行后） |
-| 单元测试（字符串语义 / 字体数据 / 双库对照） | CTest 3/3 |
+| 单元测试（字符串语义 / 字体数据 / 双库对照 / 原生文字） | CTest 4/4 |
 
 详见 [docs/DESIGN.md](docs/DESIGN.md)（架构与技术方案）与 [docs/devlog.md](docs/devlog.md)（开发日志）。
+
+## 输出效果：与原版一致——并修掉了原版的 bug
+
+下图由**同一份示例源码**生成，分别链接本库与原版 Fortran PGPLOT 5.2.2，
+在同一 `/png` 设备、同一尺寸（1700 × 1360）下渲染。
+
+**`example_image`——原版把每行超过 1024 像素的图像列静默丢弃；本重写按协议
+分段发送、一个像素不丢**（grimg2 对长行分块）：
+
+![image 示例：本项目 vs 原版](docs/images/compare_image.png)
+
+**`example_contour`——等值线图逐像素一致：**
+
+![contour 示例：本项目 vs 原版](docs/images/compare_contour.png)
+
+**`example_histogram`——直方图与误差棒一致：**
+
+![histogram 示例：本项目 vs 原版](docs/images/compare_histogram.png)
+
+## 相对原版的增强
+
+| | 原版 Fortran PGPLOT 5.2.2 | 本项目 |
+|---|---|---|
+| 构建系统 | imake/autotools + Fortran 编译器 | CMake，任意 C11 编译器 |
+| 运行时依赖 | 始终加载 libgfortran | 仅 libc + libm；libpng / SDL2 / X11 / FreeType 全部可选 |
+| `/PDF` 输出 | 无（仅 PostScript） | 原生矢量 PDF 1.4，多页，文字可选可复制（`PGPLOT_NATIVE_TEXT`）|
+| 交互窗口 | 仅 X11（需 X server + pgxwin_server 守护进程）| `/SDL`：一份 SDL2 代码，Linux 与 **macOS** 原生（无需 XQuartz）；`/XWINDOW` 单进程、无守护进程 |
+| 轮廓文字 | 无 | PNG/SDL/XW 支持 FreeType；PDF/PS 使用标准 14 字体 |
+| 'P' 设备上超过 1024 像素宽的图像 | 列被静默丢弃 | 行分段发送，像素不丢（见上方图集）|
+| 文字 | 仅 Hershey 笔画字体 | Hershey（默认，逐字节兼容）+ 可选原生轮廓文字 |
+| 测试 | — | CTest 套件，含与原版库双链接对照的验收门 |
+| 调试 | — | `PGPLOT_DEBUG` 逐操作码调用计数、`/NULL` 设备 |
+| 文档 | 手册（外部）| 仓库内 `docs/DESIGN.md`、`docs/api.md`、`docs/devlog.md` |
 
 ## 构建与安装
 

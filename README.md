@@ -18,9 +18,44 @@ The core rewrite is complete and verified:
 | All 17 original Fortran demos (pgdemo1~17) link and run against the new library | All pass |
 | Per-opcode driver call counts vs original (`PGPLOT_DEBUG`) | 17/17 identical |
 | PostScript / PNG golden file comparison | Byte-identical (after normalizing date lines) |
-| Unit tests (string semantics / font data / dual-library comparison) | CTest 3/3 |
+| Unit tests (string semantics / font data / dual-library comparison / native text) | CTest 4/4 |
 
 See [docs/DESIGN.md](docs/DESIGN.md) (architecture and technical decisions) and [docs/devlog.md](docs/devlog.md) (development log).
+
+## Output: same as the original — with the original's bugs fixed
+
+The plots below were produced by the **same example source code**, rendered
+once against this library and once against the original Fortran PGPLOT
+5.2.2, on the same `/png` device at the same size (1700 × 1360).
+
+**`example_image` — the original drops image columns past its 1024-pixel
+row buffer; the rewrite delivers every pixel** (grimg2 sends long rows as
+protocol-compatible chunks instead of truncating them):
+
+![image example: this project vs original](docs/images/compare_image.png)
+
+**`example_contour` — visually identical contour map:**
+
+![contour example: this project vs original](docs/images/compare_contour.png)
+
+**`example_histogram` — identical histogram with error bars:**
+
+![histogram example: this project vs original](docs/images/compare_histogram.png)
+
+## What this rewrite adds over the original
+
+| | Original Fortran PGPLOT 5.2.2 | This project |
+|---|---|---|
+| Build system | imake/autotools + Fortran compiler | CMake, any C11 compiler |
+| Runtime dependencies | libgfortran always loaded | libc + libm; libpng / SDL2 / X11 / FreeType all optional |
+| `/PDF` output | none (PostScript only) | native vector PDF 1.4, multi-page, selectable text (with `PGPLOT_NATIVE_TEXT`) |
+| Interactive windows | X11 only (needs X server, pgxwin_server helper) | `/SDL`: one SDL2 code path native on Linux **and macOS** (no XQuartz); `/XWINDOW` single-process, no helper daemon |
+| Outline text | none | FreeType on PNG/SDL/XW; PDF/PS use the standard base-14 fonts |
+| Images wider than 1024 px on 'P' devices | columns silently dropped | rows are chunked, nothing is lost (see gallery above) |
+| Text | Hershey stroke fonts only | Hershey (default, byte-compatible) + optional native outline text |
+| Testing | — | CTest suite incl. a dual-library acceptance gate diffed against the original |
+| Debugging | — | `PGPLOT_DEBUG` per-opcode driver call counts, `/NULL` device |
+| Documentation | manual (external) | `docs/DESIGN.md`, `docs/api.md`, `docs/devlog.md` in-repo |
 
 ## Build & install
 
