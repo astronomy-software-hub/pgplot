@@ -169,7 +169,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/PDF` | PDF | 原生矢量 PDF（PDF 1.4），默认 `pgplot.pdf`；多页输出合并为一个 PDF；本重写版新增 |
 | `/PPM` `/VPPM` | PPM（P6）| 原始 RGB 位图，默认 `pgplot.ppm`；页码 `#` 或 `_N` 命名 |
 | `/GIF` `/VGIF` | GIF87a | 自带 LZW，256 色调色板，默认 `pgplot.gif` |
-| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture 环境，默认 `pgplot.tex`；PGIMAG/PGGRAY 以矢量彩色矩形绘制（需 `xcolor`） |
+| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture 环境，默认 `pgplot.tex`；文字用 LaTeX 字体排版（旋转标签需 `graphicx`），PGIMAG/PGGRAY 以矢量彩色矩形绘制（需 `xcolor`） |
 | `/CGM` `/CGMD` | CGM | 计算机图形元文件（索引/直接颜色），默认 `pgplot.cgm` |
 | `/XWINDOW` `/XSERVE` | X11 窗口 | Xlib，设备名与原版兼容；单进程实现（无 pgxwin_server）；需 X11。`/XSERVE` 为同一窗口的别名 |
 | `/SDL` | 交互窗口 | SDL2，Linux/macOS 同一份代码（macOS 无需 XQuartz）|
@@ -211,9 +211,12 @@ export PGPLOT_NATIVE_TEXT=1
 | 3 italic | Times-Italic |
 | 4 script | Times-BoldItalic（标准 14 字体中没有手写体） |
 
-原生文字默认在支持它的设备上启用——`/PDF`、`/PS`（全部变体，base-14 字体）
-以及 `/PNG`、`/PPM`、`/SDL`、`/XW`（构建时链接 FreeType 后启用，否则回退笔
-画）。`PGPLOT_NATIVE_TEXT=0`（或 `NO`）可显式改回 Hershey 笔画。栅格驱动通
+原生文字默认在支持它的设备上启用——`/PDF`、`/PS`（全部变体，base-14 字体）、
+`/LATEX`（T1 PostScript 字体家族，由 LaTeX 直接排版）以及 `/PNG`、`/PPM`、
+`/SDL`、`/XW`（构建时链接 FreeType 后启用，否则回退笔画）。
+`PGPLOT_NATIVE_TEXT=0`（或 `NO`）可显式改回 Hershey 笔画。`/LATEX` 的旋转标
+签使用 `\rotatebox`，含图像/旋转文字的文档需加载 `\usepackage{graphicx}`
+（PGIMAG/PGGRAY 还需 `\usepackage{xcolor}`）。栅格驱动通
 过 `fc-match` 定位 DejaVu Sans 字体家族（与 matplotlib 默认一致：1 正体、
 2 粗体、3 斜体、4 粗斜体；含静态路径后备），`PGPLOT_PNG_TTF` 可指定具体
 TrueType 文件（一个文件服务四种字体）；若匹配到的字库没有真正的斜体

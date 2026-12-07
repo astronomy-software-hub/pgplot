@@ -177,7 +177,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/PDF` | PDF | native vector PDF (PDF 1.4), default file `pgplot.pdf`; multi-page plots go into one PDF; new in this rewrite |
 | `/PPM` `/VPPM` | PPM (P6) | raw RGB raster, default `pgplot.ppm`; page '#' or `_N` naming |
 | `/GIF` `/VGIF` | GIF87a | self-contained LZW, 256-colour palette, default `pgplot.gif` |
-| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture environment, default `pgplot.tex`; PGIMAG/PGGRAY drawn as vector colour cells (needs `xcolor`) |
+| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture environment, default `pgplot.tex`; text typeset with LaTeX fonts (`graphicx` for rotated labels) and PGIMAG/PGGRAY drawn as vector colour cells (`xcolor`) |
 | `/CGM` `/CGMD` | CGM | Computer Graphics Metafile (indexed / direct colour), default `pgplot.cgm` |
 | `/XWINDOW` `/XSERVE` | X11 window | Xlib, compatible device names with the original; single-process (no pgxwin_server); needs X11. /XSERVE is an alias for the same window |
 | `/SDL` | interactive window | SDL2, one code path for Linux/macOS (no XQuartz needed on macOS) |
@@ -205,13 +205,17 @@ string with `\fn`, `\fr`, `\fi`, `\fs`. `examples/c/fonts.c` draws a
 sample of all four.
 
 Native (outline) text is used by default on capable drivers -- `/PDF`,
-`/PS` (all variants; base-14 fonts) and `/PNG` (FreeType, enabled when
-the library was built with FreeType; falls back to strokes otherwise).
-Each printable ASCII character is drawn with a standard font, and text
+`/PS` (all variants; base-14 fonts), `/LATEX` (T1 PostScript families,
+typeset by LaTeX itself) and `/PNG` (FreeType, enabled when the library
+was built with FreeType; falls back to strokes otherwise). Each
+printable ASCII character is drawn with a standard font, and text
 length, justification and text-background boxes use the same metrics.
 Set `PGPLOT_NATIVE_TEXT=0` (or `NO`) to draw Hershey strokes instead.
+`/LATEX` rotated labels use `\rotatebox`, so image/rotated-text figures
+must load `\usepackage{graphicx}` (and `\usepackage{xcolor}` for
+PGIMAG/PGGRAY cells).
 
-| `pgscf` | `/PDF`, `/PS` font | `/PNG`, `/PPM`, `/SDL`, `/XW` font (FreeType) |
+| `pgscf` | `/PDF`, `/PS`, `/LATEX` font | `/PNG`, `/PPM`, `/SDL`, `/XW` font (FreeType) |
 |---|---|---|
 | 1 normal | Helvetica | DejaVu Sans |
 | 2 roman | Times-Roman | DejaVu Sans Bold |

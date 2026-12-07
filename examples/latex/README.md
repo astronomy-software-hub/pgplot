@@ -6,6 +6,18 @@ LaTeX `picture` environment (`\setlength{\unitlength}{0.25pt}` plus
 `\put`/`\line`/`\multiput` primitives), which any LaTeX2e document can
 `\input` directly.
 
+## Text
+
+Text is typeset with LaTeX fonts (native-text opcode 31), not drawn as
+Hershey strokes: PGPLOT font 1 maps to Helvetica (`phv`), fonts 2–4 to
+Times Roman/Italic/BoldItalic (`ptm`).  Widths come from the same AFM
+metrics as the `/PDF` and `/PS` drivers, so justification and alignment
+are preserved.  Rotated labels are emitted with `\rotatebox`, therefore
+documents containing them need `\usepackage{graphicx}` (`demo.tex`
+loads it).  Characters outside printable ASCII (Greek letters, markers)
+still fall back to stroke glyphs.  Set `PGPLOT_NATIVE_TEXT=0` to get
+the stroke-font output of the original driver.
+
 ## Image plots (PGIMAG / PGGRAY)
 
 The original `/latex` driver has two colours and silently drops image

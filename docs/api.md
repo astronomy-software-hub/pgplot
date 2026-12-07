@@ -431,7 +431,7 @@ protocol, are documented in `include/pgplot/driver.h` and
 | `PGPLOT_RGB` | alternate `rgb.txt` colour-name file |
 | `PGPLOT_BACKGROUND`, `PGPLOT_FOREGROUND` | initial colour indices |
 | `PGPLOT_DEBUG` | driver debug output (`/NULL` prints call counts) |
-| `PGPLOT_NATIVE_TEXT` | outline text on capable drivers is the default; `0`/`NO` draws Hershey strokes |
+| `PGPLOT_NATIVE_TEXT` | outline/LaTeX text on capable drivers is the default; `0`/`NO` draws Hershey strokes (the `/LATEX` driver still needs `graphicx` in the document for rotated labels) |
 | `PGPLOT_PNG_AA` | anti-aliased RGBA engine for `/PNG` (default 1; `0` keeps the original indexed-palette output) |
 | `PGPLOT_PNG_SUPERSAMPLE` | `/PNG` supersampling factor 1–4 (default 1); 2 renders at 2×2 and downsamples with Lanczos-3 |
 | `PGPLOT_PNG_GAMMA` | linear-light blending gamma for `/PNG` (default 2.2) |

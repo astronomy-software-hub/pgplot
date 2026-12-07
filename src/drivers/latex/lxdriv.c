@@ -27,8 +27,58 @@
 
 #include "pgprot.h"
 #include "pgstr.h"
+#include "corefonts.h"
 
 static const char *lx_devnam = "LATEX (LaTeX picture environment)";
+
+/* Native text: map PGPLOT's four fonts to the standard PostScript
+ * families, whose AFM metrics (corefonts.h) match the widths returned
+ * below.  The explicit T1 encoding avoids depending on the document's
+ * fontenc choice; \rotatebox (graphicx) is used for rotated text. */
+static const char *lx_font_cmd(int fi)
+{
+    switch (fi) {
+    case 1:
+        return "\\fontencoding{T1}\\fontfamily{phv}\\selectfont";
+    case 2:
+        return "\\fontencoding{T1}\\fontfamily{ptm}\\selectfont";
+    case 3:
+        return "\\fontencoding{T1}\\fontfamily{ptm}\\selectfont"
+               "\\itshape";
+    case 4:
+        return "\\fontencoding{T1}\\fontfamily{ptm}\\selectfont"
+               "\\bfseries\\itshape";
+    default:
+        return NULL;
+    }
+}
+
+/* Escape one printable ASCII character for LaTeX text mode. */
+static void lx_escape_char(int code, char *out, size_t outsz)
+{
+    const char *rep = NULL;
+    switch (code) {
+    case '#': rep = "\\#"; break;
+    case '$': rep = "\\$"; break;
+    case '%': rep = "\\%"; break;
+    case '&': rep = "\\&"; break;
+    case '_': rep = "\\_"; break;
+    case '{': rep = "\\{"; break;
+    case '}': rep = "\\}"; break;
+    case '~': rep = "\\textasciitilde{}"; break;
+    case '^': rep = "\\textasciicircum{}"; break;
+    case '\\': rep = "\\textbackslash{}"; break;
+    default:
+        if (outsz > 1) {
+            out[0] = (char)code;
+            out[1] = '\0';
+        } else if (outsz == 1) {
+            out[0] = '\0';
+        }
+        return;
+    }
+    snprintf(out, outsz, "%s", rep);
+}
 
 static FILE *lx_lun;
 static int lx_bx, lx_by;
@@ -299,13 +349,60 @@ static void lx_emit_vector_image(int x0, int y0, int x1, int y1, int max)
     for (step = 1; step <= 256; step++) {
         if (lx_try_vector(x0, y0, x1, y1, step, max, &rv)) {
             int i;
+            /* Fill the whole image area with the dominant cell colour
+             * first.  A residual hairline between two independently
+             * anti-aliased cells then blends with this colour instead of
+             * the white page, which removes the visible grid at low
+             * render resolutions. */
+            {
+                long long *area = calloc(4096, sizeof(*area));
+                unsigned char *rep = calloc(4096, 3);
+                long long bestarea = -1;
+                int best = -1;
+                if (area != NULL && rep != NULL) {
+                    for (i = 0; i < rv.n; i++) {
+                        int kb = ((rv.v[i].r >> 4) << 8) |
+                                 ((rv.v[i].g >> 4) << 4) |
+                                 (rv.v[i].b >> 4);
+                        long long a = (long long)rv.v[i].w * rv.v[i].h;
+                        if (area[kb] == 0) {
+                            rep[kb * 3 + 0] = rv.v[i].r;
+                            rep[kb * 3 + 1] = rv.v[i].g;
+                            rep[kb * 3 + 2] = rv.v[i].b;
+                        }
+                        area[kb] += a;
+                    }
+                    for (i = 0; i < 4096; i++) {
+                        if (area[i] > bestarea) {
+                            bestarea = area[i];
+                            best = i;
+                        }
+                    }
+                    if (best >= 0) {
+                        fprintf(lx_lun,
+                                "\\put(%4d,%4d){\\color[RGB]{%d,%d,%d}"
+                                "\\rule{%d\\unitlength}{%d\\unitlength}}\n",
+                                x0, y0, rep[best * 3 + 0],
+                                rep[best * 3 + 1], rep[best * 3 + 2],
+                                x1 - x0 + 1, y1 - y0 + 1);
+                    }
+                }
+                free(area);
+                free(rep);
+            }
             fprintf(lx_lun, "%% PGPLOT image: %d vector cells\n", rv.n);
             for (i = 0; i < rv.n; i++) {
+                /* Overlap neighbouring cells by a tiny amount: PDF
+                 * rasterisers anti-alias each filled rectangle
+                 * independently, and exact shared edges can otherwise
+                 * show hairline seams between cells. */
+                double cw = rv.v[i].w + 0.25;
+                double ch = rv.v[i].h + 0.25;
                 fprintf(lx_lun,
                         "\\put(%4d,%4d){\\color[RGB]{%d,%d,%d}"
-                        "\\rule{%d\\unitlength}{%d\\unitlength}}\n",
+                        "\\rule{%g\\unitlength}{%g\\unitlength}}\n",
                         rv.v[i].x, rv.v[i].y, rv.v[i].r, rv.v[i].g,
-                        rv.v[i].b, rv.v[i].w, rv.v[i].h);
+                        rv.v[i].b, cw, ch);
             }
             free(rv.v);
             return;
@@ -416,17 +513,23 @@ void lxdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *nbuf = 3;
         return;
 
-    case 4:
-        /* Position 7 advertises the line-of-pixels primitive (opcode
-         * 26) so PGIMAG/PGGRAY are rendered when image support is on. */
-        if (lx_image) {
-            pgstr_assign(chr, chr_cap, "HNNNNNPNNN", 10);
-            *lchr = 10;
-        } else {
-            pgstr_assign(chr, chr_cap, "HNNNNNNNNN", 10);
-            *lchr = 10;
-        }
+    case 4: {
+        /* Position 7 advertises line-of-pixels (opcode 26) so
+         * PGIMAG/PGGRAY are rendered; position 12 advertises native
+         * text (opcode 31) so labels are typeset with LaTeX fonts
+         * instead of Hershey strokes. */
+        char cap[12];
+        int i;
+        for (i = 0; i < 12; i++)
+            cap[i] = 'N';
+        cap[0] = 'H';
+        if (lx_image)
+            cap[6] = 'P';
+        cap[11] = 'T';
+        pgstr_assign(chr, chr_cap, cap, 12);
+        *lchr = 12;
         return;
+    }
 
     case 5:
         pgstr_assign(chr, chr_cap, "pgplot.tex", 10);
@@ -646,6 +749,57 @@ void lxdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             if (y < lx_img_y0) lx_img_y0 = y;
             if (y > lx_img_y1) lx_img_y1 = y;
         }
+        return;
+    }
+
+    case 31: { /* Native text: draw one glyph, return its advance */
+        int fi = nintf_(rbuf[4]);
+        int code = nintf_(rbuf[5]);
+        const pg_corefont *cf;
+        float size_dev, adv;
+
+        *nbuf = 0;
+        if (fi < 1 || fi > 4 || code < 32 || code > 126)
+            return;
+        cf = PG_COREFONT(fi);
+        if (rbuf[3] <= 0.0f)
+            return;
+        /* LaTeX \fontsize is the design size; solve for the cap height
+         * that PGPLOT requested using the matching AFM metrics. */
+        size_dev = rbuf[3] / ((float)cf->cap_height / 1000.0f);
+        adv = (float)cf->width[code - 32] / 1000.0f * size_dev;
+        if (rbuf[6] != 0.0f) {           /* metrics query */
+            rbuf[0] = adv;
+            rbuf[1] = (float)cf->ascender / 1000.0f * size_dev;
+            rbuf[2] = (float)cf->descender / 1000.0f * size_dev;
+            *nbuf = 1;
+            return;
+        }
+        if (lx_lun != NULL && code != ' ') {
+            int x = nintf_(rbuf[0]);
+            int y = nintf_(rbuf[1]);
+            float ang = rbuf[2];
+            float size_pt = size_dev * 0.25f;   /* picture unit = 0.25pt */
+            char text[32];
+            if (size_pt < 0.1f)
+                size_pt = 0.1f;
+            lx_escape_char(code, text, sizeof(text));
+            if (fabsf(ang) < 0.01f) {
+                fprintf(lx_lun,
+                        "\\put(%4d,%4d){%s\\fontsize{%.3fpt}{%.3fpt}"
+                        "\\selectfont %s}\n",
+                        x, y, lx_font_cmd(fi), size_pt, size_pt, text);
+            } else {
+                fprintf(lx_lun,
+                        "\\put(%4d,%4d){\\rotatebox[origin=lb]{%.3f}"
+                        "{\\smash{%s\\fontsize{%.3fpt}{%.3fpt}"
+                        "\\selectfont %s}}}\n",
+                        x, y, ang, lx_font_cmd(fi), size_pt, size_pt,
+                        text);
+            }
+        }
+        rbuf[0] = adv;
+        *nbuf = 1;
         return;
     }
 

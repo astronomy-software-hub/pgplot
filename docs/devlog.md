@@ -429,3 +429,25 @@
 - **验证**：`psrplot -p freq+ j0332_zap.DTp -c x:unit=ms -D pgplot.tex/latex` 生成 13,259 个矢量矩形（1.09 MB tex），pdflatex 正常编译（TeX 内存 2.5M/5M 词），动态频谱与 `/pdf`、PNG 版本视觉一致；新增 `tests/test_latex.c` 回归测试（检查矢量 `\color[RGB]`/`\rule` 且不产生外部图片），CTest 6/6；已安装到 `~/Pulsar/pgplot`
 - **文档**：`examples/latex/demo.tex` 加载 xcolor；`examples/latex/README.md` 新增图像模式/环境变量说明；README 中英设备表、`docs/api.md` 环境变量表更新
 - **文件**：`src/drivers/latex/lxdriv.c`、`tests/test_latex.c`、`tests/CMakeLists.txt`、`examples/latex/demo.tex`、`examples/latex/pgplot.tex`、`examples/latex/README.md`、`README.md`、`README.zh.md`、`docs/api.md`
+
+## 2026-12-08 — /LATEX 矢量图像：消除 cell 之间的白色细缝
+
+- **现象**：用矢量模式生成的 `pgplot.tex` 编译成 PDF 后，图像数据格之间出现白色细缝（像砖块）
+- **根因**：矩形铺砌本身无缝（对 13,259 个矩形做覆盖率检查，未覆盖像素为 0）；但 PDF 渲染器对每个 `\rule` 填充矩形独立做抗锯齿，相邻矩形共享边在坐标舍入后可能出现发丝缝
+- **修复**：每个矢量 cell 的宽、高各多画 **0.25\unitlength**（0.0625pt ≈ 0.5–1 像素 @300–600 dpi）形成重叠，后绘制的 cell 覆盖接缝；肉眼不可见。最初试过 0.05，在 Ghostscript 渲染下仍有发丝缝
+- **进一步修复**（低分辨率仍可见接缝时）：在 cell 之前先用**出现面积最大的颜色**画一个覆盖整幅图像的背景矩形；残余发丝缝会与背景色混合，而不是露出白色页面
+- **验证**：Ghostscript 150 dpi 下 cell 边界亮线尖峰从 2,438/6,309 降到 **43/1**，300 dpi 为 **0/0**，肉眼看不出网格；CTest 6/6；已安装到 `~/Pulsar/pgplot`
+- **备注**：`examples/latex/pgplot.tex` 恢复为示例等值线输出；用户需用新库重新执行 `psrplot ... -D pgplot.tex/latex` 才能得到带重叠的新文件
+- **文件**：`src/drivers/latex/lxdriv.c`
+
+## 2026-12-08 — /LATEX 原生 LaTeX 文字（不再用笔画绘制）
+
+- **问题**：`/LATEX` 驱动仍通过 Hershey 笔画（opcode 12/13）绘制文字，斜笔画用 `\multiput` 圆点拼成，文字看起来是“画”出来的
+- **实现**：驱动声明 capability 第 12 位 `T`，实现原生文字 opcode 31：
+  - PGPLOT 字体 1→Helvetica（`phv`），2→Times-Roman（`ptm`），3→Times-Italic，4→Times-BoldItalic；显式 `\fontencoding{T1}`，不依赖文档的 fontenc 设置
+  - 每个字符输出 `\put(x,y){\fontfamily{...}\fontsize{S}{S}\selectfont ...}`；旋转文字用 `\rotatebox`（graphicx）并 `\smash` 以基线定位
+  - 度量直接复用 `corefonts.h` 的 AFM 字宽/ascender/descender，按 cap height 反解 LaTeX 字号，保证 PGPLOT 的逐字定位、对齐和文字背景框不变
+  - 非 ASCII（希腊字母、标记等）仍由核心逐字回退到 Hershey 笔画；`PGPLOT_NATIVE_TEXT=0` 可整体退回笔画字体
+- **验证**：`psrplot -p freq+ ... -D pgplot.tex/latex`（xelatex）生成真正的 `\fontfamily{phv}`/`\rotatebox` 文字，600 dpi 下刻度与轴标签为清晰矢量字体；版式与 `/pdf` 一致；CTest 6/6；已安装到 `~/Pulsar/pgplot`
+- **文档**：`examples/latex/demo.tex` 加载 `graphicx`（旋转文字）；examples/latex/README、README 中英文原生文字段落、`docs/api.md` 更新
+- **文件**：`src/drivers/latex/lxdriv.c`、`examples/latex/demo.tex`、`examples/latex/README.md`、`README.md`、`README.zh.md`、`docs/api.md`
