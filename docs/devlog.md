@@ -207,7 +207,7 @@
 ## 2026-12-06 — 可选原生文字（PDF / PostScript）+ 字体示例
 
 - **机制**：新增驱动操作码 `PG_DRV_TEXTGLYPH`(31)，能力串扩为 12 字符、第 12 位 `'T'` 表示支持原生文字；`PGPLOT_NATIVE_TEXT=1` 且驱动支持时，GRTEXT/GRLEN/GRQTXT 逐字符调用驱动，驱动回传 advance/ascender/descender，核心据此排版、对齐与文字背景框；不支持原生文字的设备或无法映射的字符（希腊字母、标记等）逐字回退 Hershey。默认关闭，默认输出与原版一致
-- **PDF**：标准 14 字体（字体 1–4 → Helvetica / Times-Roman / Times-Italic / Times-BoldItalic）；页面 Resources 只列实际使用的字体；宽度/上下伸数据表见 `src/drivers/corefonts.h`（取自 Adobe AFM）
+- **PDF**：标准 14 字体（字体 1–4 → Helvetica / Times-Roman / Times-Italic / Times-BoldItalic）；页面 Resources 只列实际使用的字体；宽度/上下伸数据表见 `include/pgplot/corefonts.h`（取自 Adobe AFM；2026-12-08 从 src/drivers 移入）
 - **PS**：`gsave/translate/rotate/0 0 moveto/findfont/scalefont/setfont/show/grestore`；`%%DocumentFonts` 列出实际字体；`%%BoundingBox` 计入文字
 - **示例**：`examples/c/fonts.c`（`example_fonts`）展示四种字体与行内转义；配合环境变量可在 /pdf、/ps 上对比 Hershey 笔画与轮廓字体
 - **修复（开发中暴露）**：
@@ -337,3 +337,62 @@
   3. 去掉多余的 `SDL_RenderClear`（全屏纹理已覆盖）
   4. 新增 `PGPLOT_SDL_VSYNC=0` 关闭垂直同步（基准/软件渲染场景）
 - **结果**（200 次绘制+呈现）：1200×960 由 104 s → 3.5 s（VSYNC 限速 60 fps；关闭 VSYNC 0.8 s，约 4 ms/帧）；300×240 0.22 s。缩放重放（900×720）与画面内容验证正常；CTest 4/4
+
+## 2026-12-08 — 交互光标：实现 GRCURS/PGBAND，修复 XW 与 SDL 的 opcode 17
+
+- **问题**：本项目替换安装到 `~/Pulsar/pgplot` 后，`pazi` 的鼠标点击与键盘命令无反应（左键无法选点/缩放、右键无法 zap、按键无效）
+- **根因**：
+  1. 重写版 `pgband_`/`pgcurs_` 仍是存根——清空 `CH` 后立即返回 0，核心从不向驱动发送 opcode 17（Read cursor）
+  2. XW 驱动 opcode 17 未按 `GRCURS` 协议实现：用 `rbuf[0] != 0` 判断 band、等到 ButtonRelease 才返回、没有 `'A'/'D'/'X'` 按键别名、忽略 mode/posn/anchor，也不 warp 指针或抢键盘焦点
+  3. SDL 驱动 opcode 17 按旧的自定义协议解析：把 `rbuf[4]/rbuf[5]`（实为 band mode/posn）当成缩放比例，从不画橡皮筋、不返回按键别名
+- **核心实现**：
+  - 新增 `src/grpckg/grcurs.c`（移植 `grcurs.f`）：`GRSLCT`/`GRTERM`、必要时 `GRBPIC`、坐标钳制到视表面、检查 capability 第 2 字符 `C`/`X`、以 `rbuf[0..5]=(IX,IY,IXREF,IYREF,MODE,POSN)` 调用 `GREXEC(op17)`、驱动返回 NUL 视为失败、无光标设备只警告前 11 次
+  - `pgmisc3.c`：`PGBAND` 按 `NINT(PGXORG+X*PGXSCL)` 做世界↔设备坐标转换，调用 `GRCURS` 后回写并 `GRTERM`；`PGCURS = PGBAND(0,1,0,0)`
+- **驱动实现**：
+  - XW opcode 17 重写：支持 mode 0–7（点、单线、矩形、双横线、双竖线、单横线、单竖线、十字）；ButtonPress 立即返回（左 `'A'`/中 `'D'`/其余 `'X'`，与原始 `pgxwin_server` 一致），ButtonRelease 忽略；`XLookupString` 处理键盘（忽略修饰键）；`POSN=1` 时 `XWarpPointer`；每次进入光标前 `XSetInputFocus` 并丢弃陈旧按钮/键盘/移动事件；保留 WM_DELETE_WINDOW/WM_TAKE_FOCUS
+  - SDL opcode 17 重写为同一协议：设备坐标↔窗口像素双向映射（支持窗口缩放）、SDL_Renderer 每帧恢复纹理后叠加橡皮筋、鼠标按键别名、键盘、POSN warp 与 resize 重放
+- **验证**：
+  - CTest 4/4（fstr/font/pgmatch/native）
+  - 自制 `test_cursor`：`/XWINDOW` 与 `/SDL` 上 mode 3 左键均返回 `'A'`、右键返回 `'X'`、`f` 键返回 `'f'`，返回坐标随点击位置变化
+  - 真实 `pazi /home/zhangyazhou/Desktop/mydata/j0332_zap.ar`：`f` 切换频率图、两次左键缩放、`r` 复位、右键打印 `zap single`、`u` 撤销、`q` 正常退出；已安装新库到 `~/Pulsar/pgplot` 并复测通过
+- **文件**：`src/grpckg/grcurs.c`（新增）、`src/pg/pgmisc3.c`、`src/drivers/xw/xwdriv.c`、`src/drivers/sdl/sdldriv.c`、`include/pgplot/pgprot.h`、`src/CMakeLists.txt`
+- **备注**：`PGLCUR`/`PGOLIN`/`PGNCUR` 仍为存根（pazi 未使用）；原始 11 条警告上限与坐标截断语义均按 Fortran 原版保真
+
+## 2026-12-08 — 驱动内部头文件移入 include/pgplot
+
+- **变更**：`src/drivers/raster_aa.h`、`src/drivers/text_ft.h`、`src/drivers/corefonts.h` → `include/pgplot/`；PNG/PPM/SDL/XW 驱动的 `#include "../raster_aa.h"`/`"../text_ft.h"` 改为 `"raster_aa.h"`/`"text_ft.h"`，PS/PDF 的 `"drivers/corefonts.h"` 改为 `"corefonts.h"`（`include/pgplot` 已是 `pgplot_core` 的私有 include 路径）
+- **安装策略不变**：这三个头仍是内部头，`install(FILES ...)` 依旧只安装 `driver.h` 与 `cpgplot.h`
+- **验证**：重新 configure + 全量构建无错误；CTest 4/4；生成的 `libpgplot.so.5.2.2` 与已安装版本逐字节相同，无需重新安装
+
+## 2026-12-08 — 默认窗口尺寸调小到 900×720
+
+- **变更**：XW 驱动 `XW_DEF_WIDTH/HEIGHT` 与 SDL 驱动 `SDL_DRV_DEFAULT_W/H` 由 1200×960 改为 **900×720**；`XW_BASE_WIDTH`/`SDL_DRV_BASE_W` 仍为 1200、基准 dpi 仍为 120，因此 dpi = 120×900/1200 = 90，**图形物理宽度保持 10 英寸**，布局与字号比例不变，仅整体像素尺寸缩小 25%
+- **覆盖方式不变**：`PGPLOT_XW_WIDTH/HEIGHT`、`PGPLOT_SDL_WIDTH/HEIGHT` 环境变量照常覆盖
+- **验证**：pazi 打开的两个 `PGPLOT /XSERVE` 窗口均为 900×720，左键缩放/右键 `zap single`/`q` 退出正常；SDL 窗口实测 898×718（窗口管理器微调）；CTest 4/4；新库已安装到 `~/Pulsar/pgplot`
+
+## 2026-12-08 — 新增鼠标/键盘交互示例 example_input
+
+- **新增**：`examples/c/input.c`（`example_input`，默认 `/sdl`，可传 `/xw` 等交互设备）演示 `cpgband` + `cpgcurs` 的完整用法：
+  - 8 种 `CPGBAND` mode（0 点、1 锚点连线、2 矩形、3 双横线、4 双竖线、5 单横线、6 单竖线、7 十字）
+  - 鼠标按键别名：左 `'A'` / 中 `'D'` / 右 `'X'`，分别画点、彩色标记、完成选区
+  - 键盘命令：`0`–`7` 切换 band mode、`p` 调用一次 `CPGCURS`、`c` 清屏、`h` 帮助、`q`/Esc 退出
+  - mode 1–4 采用两次点击（先锚点后完成）；所有选区存入列表并在每次事件后重绘，状态行显示最近一次事件/坐标
+- **构建/文档**：`examples/CMakeLists.txt` 加入 `input`；`examples/README.md` 表格与运行示例补一行
+- **验证**：全量构建无错误；真实 `/SDL` 交互测试——选 mode 1、两次左键完成连线、右键标记、`p` 后点击返回 `'A'`、`q` 退出并打印 `3 selection(s)`；CTest 4/4
+
+## 2026-12-08 — 修复原生文字 italic/script 退化（example_fonts 四字体看起来相同）
+
+- **现象**：`example_fonts` 在默认原生（轮廓）文字下，font 1 与 3、font 2 与 4 几乎完全相同
+- **根因**：`text_ft.c` 用 `fc-match 'DejaVu Sans:oblique'` / `'DejaVu Sans:bold:oblique'` 定位字体；本机只安装了 `DejaVuSans.ttf` 与 `DejaVuSans-Bold.ttf`（没有 Oblique 文件），fontconfig 静默回退到正体/粗正体，于是字体 3→1、4→2。Hershey 笔画路径本身四种字体差异正常
+- **修复**：`FT_New_Face` 后记录 `style_flags` 的 `FT_STYLE_FLAG_ITALIC`；对 PGPLOT 字体 3/4，若匹配到的文件没有真实斜体，则在 `FT_Set_Transform` 的矩阵中合成约 12° 剪切（旋转矩阵 × 斜切矩阵）。advance/度量不受变换影响，字号、对齐与布局保持不变；匹配到真实斜体时行为不变
+- **文档**：`README.md`/`README.zh.md` 的字体映射说明补充合成斜体规则；`examples/c/fonts.c` 注释改为说明原生文字为默认、`PGPLOT_NATIVE_TEXT=0` 可查看 Hershey 笔画
+- **验证**：`example_fonts /png` 原生渲染四行（正体 / 粗体 / 合成斜体 / 粗合成斜体）明显不同；`PGPLOT_NATIVE_TEXT=0` 的 Hershey 路径仍为四种不同字形；CTest 4/4；新库已安装，安装后渲染与构建树输出逐字节一致
+- **文件**：`src/drivers/text_ft.c`、`examples/c/fonts.c`、`README.md`、`README.zh.md`
+
+## 2026-12-08 — 重新生成 README 对比图 compare_fonts.png
+
+- **原因**：旧图左侧（本项目）是在修复原生 italic 之前渲染的，font 1/3、2/4 看起来相同
+- **渲染**：同一 `examples/c/fonts.c`、同一 `/png` 尺寸（`PGPLOT_PNG_WIDTH=850`、`PGPLOT_PNG_HEIGHT=680` → 681×409）；左侧用当前构建（原生轮廓文字 + 合成斜体），右侧用原版 `/tmp/pgplot-ref` 库（Hershey 笔画），两者均链接各自的 `libcpgplot/libpgplot`
+- **合成布局**（与旧图完全一致）：2112×711 画布、背景 `#181818`；标题 DejaVu Sans 30 px，左侧绿色 `#78DC78` 于 (20,32)，右侧橙色 `#F0A078` 于 (1068,32)；两个 1 px `#464646` 边框 (18,74)-(1045,692) 与 (1066,74)-(2093,692)；681×409 渲染图 Lanczos 放大到 1024×615，粘贴于 (20,76) 与 (1068,76)
+- **验证**：右半（原版 Hershey）与旧图逐像素相同，证明布局/缩放未变；左半四种字体（正体/粗体/合成斜体/粗合成斜体）现已明显不同
+- **文件**：`docs/images/compare_fonts.png`
