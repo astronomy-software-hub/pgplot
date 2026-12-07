@@ -1,6 +1,6 @@
 /* pgmisc3.c -- PGRNGE, PGQCOL, PGCURS, PGBAND, PGLCUR, PGOLIN, PGNCUR
- * (ports; interactive routines return "no cursor" on non-interactive
- * devices — full support is a P6 item). */
+ * (ports; PGCURS/PGBAND are interactive, the marked-polyline routines
+ * remain stubs). */
 #include "pgprot.h"
 #include "pgstr.h"
 
@@ -24,26 +24,38 @@ void pgqcol_(int *ci1, int *ci2)
     grqcol_(ci1, ci2);
 }
 
-/* ---- PGBAND: cursor with rubber band (stub for non-interactive) ---- */
+/* ---- PGBAND: read cursor position, with anchor ---- */
 int pgband_(const int *mode, const int *posn, const float *xref,
             const float *yref, float *x, float *y, char *ch,
             int ch_len)
 {
-    (void)mode; (void)posn; (void)xref; (void)yref; (void)x; (void)y;
+    int i, j, iref, jref, ret;
+
     if (pgnoto_("PGBAND", 6)) {
-        memset(ch, 0, (size_t)ch_len);
+        pgstr_assign(ch, ch_len, "\0", 1);
         return 0;
     }
-    /* Non-interactive device: return degenerate result */
-    memset(ch, 0, (size_t)ch_len);
-    return 0;
+    if (*mode < 0 || *mode > 7)
+        grwarn_("Invalid MODE argument in PGBAND", 31);
+    if (*posn < 0 || *posn > 1)
+        grwarn_("Invalid POSN argument in PGBAND", 31);
+
+    i = nintf_(PGXORG(PGID) + *x * PGXSCL(PGID));
+    j = nintf_(PGYORG(PGID) + *y * PGYSCL(PGID));
+    iref = nintf_(PGXORG(PGID) + *xref * PGXSCL(PGID));
+    jref = nintf_(PGYORG(PGID) + *yref * PGYSCL(PGID));
+    ret = grcurs_(&PGID, &i, &j, &iref, &jref, mode, posn, ch, ch_len);
+    *x = ((float)i - PGXORG(PGID)) / PGXSCL(PGID);
+    *y = ((float)j - PGYORG(PGID)) / PGYSCL(PGID);
+    grterm_();
+    return ret;
 }
 
 /* ---- PGCURS ---- */
 int pgcurs_(float *x, float *y, char *ch, int ch_len)
 {
     if (pgnoto_("PGCURS", 6)) {
-        memset(ch, 0, (size_t)ch_len);
+        pgstr_assign(ch, ch_len, "\0", 1);
         return 0;
     }
     return pgband_((const int[]){0}, (const int[]){1},

@@ -56,6 +56,9 @@ void  grslct_(const int *ident);
 void  grclos_(void);
 void  grterm_(void);
 void  grbpic_(void);
+int   grcurs_(const int *ident, int *ix, int *iy, const int *ixref,
+              const int *iyref, const int *mode, const int *posn, char *ch,
+              int ch_len);
 void  grepic_(void);
 void  grpage_(void);
 void  gretxt_(void);

@@ -305,6 +305,28 @@ static int xw_open_workstation(const int *mode, float *rbuf, int *nbuf,
     XSelectInput(dev->display, dev->window,
                  StructureNotifyMask | ExposureMask | KeyPressMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask);
+    {
+        /* Advertise that the window accepts input focus and wants the
+         * WM_DELETE_WINDOW / WM_TAKE_FOCUS protocols.  Without this,
+         * click-to-focus WMs never move keyboard focus to the plot
+         * (keys "do nothing") and the close button merely withdraws
+         * the window, leaving the caller blocked in XNextEvent. */
+        Atom proto[2];
+        int nproto = 0;
+        XWMHints *hints;
+        proto[nproto++] = XInternAtom(dev->display,
+                                      "WM_DELETE_WINDOW", False);
+        proto[nproto++] = XInternAtom(dev->display,
+                                      "WM_TAKE_FOCUS", False);
+        XSetWMProtocols(dev->display, dev->window, proto, nproto);
+        hints = XAllocWMHints();
+        if (hints != NULL) {
+            hints->flags = InputHint;
+            hints->input = True;
+            XSetWMHints(dev->display, dev->window, hints);
+            XFree(hints);
+        }
+    }
 
     dev->gc_band = XCreateGC(dev->display, dev->window, 0, NULL);
     XSetFunction(dev->display, dev->gc_band, GXxor);
@@ -421,71 +443,216 @@ static void xw_begin_picture(xw_dev *dev, int w, int h)
     xw_update(dev);
 }
 
+static int xw_clampi(int v, int lo, int hi)
+{
+    if (v < lo)
+        return lo;
+    if (v > hi)
+        return hi;
+    return v;
+}
+
+/* Draw one rubber-band cursor shape with the XOR GC; drawing the same
+ * shape twice erases it.  (x0,y0) is the anchor, (x,y) the cursor,
+ * both in window pixels (y down). */
+static void xw_band_draw(xw_dev *dev, int mode, int x0, int y0, int x, int y)
+{
+    Display *d = dev->display;
+    Window w = dev->window;
+    GC gc = dev->gc_band;
+    int xmax = dev->w > 0 ? dev->w - 1 : 0;
+    int ymax = dev->h > 0 ? dev->h - 1 : 0;
+
+    switch (mode) {
+    case 1: /* line from anchor to cursor */
+        XDrawLine(d, w, gc, x0, y0, x, y);
+        break;
+    case 2: { /* rectangle with opposite corners anchor/cursor */
+        int rx = x0 < x ? x0 : x;
+        int ry = y0 < y ? y0 : y;
+        unsigned int rw = (unsigned int)(x0 > x ? x0 - x : x - x0);
+        unsigned int rh = (unsigned int)(y0 > y ? y0 - y : y - y0);
+        XDrawRectangle(d, w, gc, rx, ry, rw, rh);
+        break;
+    }
+    case 3: /* two horizontal lines (anchor and cursor) */
+        XDrawLine(d, w, gc, 0, y0, xmax, y0);
+        if (y != y0)
+            XDrawLine(d, w, gc, 0, y, xmax, y);
+        break;
+    case 4: /* two vertical lines (anchor and cursor) */
+        XDrawLine(d, w, gc, x0, 0, x0, ymax);
+        if (x != x0)
+            XDrawLine(d, w, gc, x, 0, x, ymax);
+        break;
+    case 5: /* horizontal line through the cursor */
+        XDrawLine(d, w, gc, 0, y, xmax, y);
+        break;
+    case 6: /* vertical line through the cursor */
+        XDrawLine(d, w, gc, x, 0, x, ymax);
+        break;
+    case 7: /* crosshair through the cursor */
+        XDrawLine(d, w, gc, 0, y, xmax, y);
+        XDrawLine(d, w, gc, x, 0, x, ymax);
+        break;
+    default:
+        break;
+    }
+    XFlush(d);
+}
+
+/* Opcode 17: read cursor.  Protocol (from GRCURS): rbuf[0..1] = initial
+ * cursor position, rbuf[2..3] = anchor, rbuf[4] = band mode 0..7,
+ * rbuf[5] = position-cursor flag; returns the final position in
+ * rbuf[0..1] and the key/button alias in chr[0] ('\0' on failure).
+ * Mouse buttons map to 'A' (left), 'D' (middle), 'X' (others), as in
+ * the original /XWINDOW driver. */
 static void xw_cursor(xw_dev *dev, float *rbuf, int *nbuf, char *chr,
                       int *lchr)
 {
     XEvent ev;
     int done = 0, band_on = 0;
-    int xc = dev->w / 2, yc = dev->h / 2;
-    int x0 = xc, y0 = yc;
-    float xw, yw;
+    int mode, posn, xc, yc, x0, y0;
 
-    if (dev == NULL || dev->bad_device) {
-        *nbuf = 0;
-        return;
-    }
-    xw_update(dev);
+    chr[0] = '\0';
     *lchr = 1;
-    chr[0] = ' ';
+    *nbuf = 0;
+    if (dev == NULL || dev->bad_device || dev->window == 0)
+        return;
+
+    mode = nintf_(rbuf[4]);
+    posn = nintf_(rbuf[5]) > 0;
+    if (mode < 0 || mode > 7)
+        mode = 0;
+
+    /* Device coordinates have the origin at the bottom left with one
+     * unit per pixel; window pixels are top-down. */
+    xc = xw_clampi(nintf_(rbuf[0]), 0, dev->w - 1);
+    yc = dev->h - 1 - xw_clampi(nintf_(rbuf[1]), 0, dev->h - 1);
+    x0 = xw_clampi(nintf_(rbuf[2]), 0, dev->w - 1);
+    y0 = dev->h - 1 - xw_clampi(nintf_(rbuf[3]), 0, dev->h - 1);
+
+    xw_update(dev);
+    XMapRaised(dev->display, dev->window);
+
+    if (posn) {
+        XWarpPointer(dev->display, None, dev->window, 0, 0, 0, 0, xc, yc);
+    } else {
+        /* Start from the current pointer position when it is inside
+         * the window. */
+        Window root_ret, child_ret;
+        int rx, ry, wx, wy;
+        unsigned int mask;
+        if (XQueryPointer(dev->display, dev->window, &root_ret,
+                          &child_ret, &rx, &ry, &wx, &wy, &mask)) {
+            xc = xw_clampi(wx, 0, dev->w - 1);
+            yc = xw_clampi(wy, 0, dev->h - 1);
+        }
+    }
+    /* Give the plot window keyboard focus: without this, a
+     * click-to-focus window manager may deliver keys elsewhere. */
+    XSetInputFocus(dev->display, dev->window, RevertToPointerRoot,
+                   CurrentTime);
+
+    /* Discard stale button/key/motion events from an earlier call. */
+    while (XCheckMaskEvent(dev->display,
+                           ButtonPressMask | ButtonReleaseMask |
+                               KeyPressMask | PointerMotionMask, &ev))
+        ;
+    XFlush(dev->display);
+
+    if (mode != 0) {
+        xw_band_draw(dev, mode, x0, y0, xc, yc);
+        band_on = 1;
+    }
+
     while (!done) {
         XNextEvent(dev->display, &ev);
         switch (ev.type) {
         case Expose:
             xw_update(dev);
+            if (band_on)
+                xw_band_draw(dev, mode, x0, y0, xc, yc);
             break;
         case MotionNotify:
-            if (band_on) {
-                XDrawLine(dev->display, dev->window, dev->gc_band,
-                          x0, y0, xc, yc);
-            }
-            xc = ev.xmotion.x;
-            yc = ev.xmotion.y;
-            if (band_on) {
-                XDrawLine(dev->display, dev->window, dev->gc_band,
-                          x0, y0, xc, yc);
-                XFlush(dev->display);
-            }
+            if (band_on)
+                xw_band_draw(dev, mode, x0, y0, xc, yc);
+            xc = xw_clampi(ev.xmotion.x, 0, dev->w - 1);
+            yc = xw_clampi(ev.xmotion.y, 0, dev->h - 1);
+            if (band_on)
+                xw_band_draw(dev, mode, x0, y0, xc, yc);
             break;
         case ButtonPress:
-            xc = ev.xbutton.x;
-            yc = ev.xbutton.y;
-            if (rbuf[0] != 0.0f) {      /* band mode requested */
-                x0 = xc;
-                y0 = yc;
-                band_on = 1;
-            }
-            break;
-        case ButtonRelease:
-            xc = ev.xbutton.x;
-            yc = ev.xbutton.y;
             if (band_on) {
-                XDrawLine(dev->display, dev->window, dev->gc_band,
-                          x0, y0, xc, yc);
+                xw_band_draw(dev, mode, x0, y0, xc, yc);
                 band_on = 0;
             }
+            xc = xw_clampi(ev.xbutton.x, 0, dev->w - 1);
+            yc = xw_clampi(ev.xbutton.y, 0, dev->h - 1);
+            /* Return the key alias of the button that selected the
+             * cursor. */
+            switch (ev.xbutton.button) {
+            case Button1:
+                chr[0] = 'A';
+                break;
+            case Button2:
+                chr[0] = 'D';
+                break;
+            default:
+                chr[0] = 'X';
+                break;
+            }
             done = 1;
+            break;
+        case ButtonRelease:
+            /* Selection completes on ButtonPress; a release left over
+             * from the previous call is discarded above. */
             break;
         case KeyPress: {
-            KeySym ks = XLookupKeysym(&ev.xkey, 0);
-            if (ks >= 32 && ks <= 126)
-                chr[0] = (char)ks;
-            else if (ks == XK_Return || ks == XK_KP_Enter)
-                chr[0] = '\r';
-            else if (ks == XK_Escape)
-                chr[0] = 'X';
-            done = 1;
+            char buf[8];
+            KeySym ks;
+            int n = XLookupString(&ev.xkey, buf, (int)sizeof(buf), &ks,
+                                  NULL);
+            /* Ignore modifier keys and all but single-character keys. */
+            if (n == 1 && !(ks >= XK_Shift_L && ks <= XK_Hyper_R)) {
+                if (band_on) {
+                    xw_band_draw(dev, mode, x0, y0, xc, yc);
+                    band_on = 0;
+                }
+                xc = xw_clampi(ev.xkey.x, 0, dev->w - 1);
+                yc = xw_clampi(ev.xkey.y, 0, dev->h - 1);
+                chr[0] = buf[0];
+                done = 1;
+            }
             break;
         }
+        case ClientMessage:
+            /* WM_DELETE_WINDOW: the user closed the plot window -- the
+             * session is over, exit cleanly (matches the pgxwin_server
+             * behaviour where closing the window ends the program).
+             * WM_TAKE_FOCUS: claim keyboard focus so keys reach us. */
+            if (ev.xclient.message_type ==
+                XInternAtom(dev->display, "WM_PROTOCOLS", False)) {
+                Atom del = XInternAtom(dev->display,
+                                       "WM_DELETE_WINDOW", True);
+                Atom take = XInternAtom(dev->display,
+                                        "WM_TAKE_FOCUS", True);
+                if (del != None &&
+                    (Atom)ev.xclient.data.l[0] == del) {
+                    XDestroyWindow(dev->display, dev->window);
+                    dev->window = 0;
+                    XCloseDisplay(dev->display);
+                    dev->display = NULL;
+                    exit(0);
+                }
+                if (take != None &&
+                    (Atom)ev.xclient.data.l[0] == take) {
+                    XSetInputFocus(dev->display, dev->window,
+                                   RevertToPointerRoot, CurrentTime);
+                    XFlush(dev->display);
+                }
+            }
+            break;
         case DestroyNotify:
             dev->bad_device = 1;
             *nbuf = 0;
@@ -494,13 +661,10 @@ static void xw_cursor(xw_dev *dev, float *rbuf, int *nbuf, char *chr,
             break;
         }
     }
-    xw_update(dev);
-    /* window pixel -> device coordinate (1 device unit per pixel) */
-    xw = (float)xc;
-    yw = (float)(dev->h - 1 - yc);
-    rbuf[0] = xw;
-    rbuf[1] = yw;
-    *nbuf = 1;
+    /* Window pixel -> device coordinate (1 device unit per pixel). */
+    rbuf[0] = (float)xc;
+    rbuf[1] = (float)(dev->h - 1 - yc);
+    *nbuf = 2;
 }
 
 void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,

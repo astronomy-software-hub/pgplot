@@ -35,6 +35,7 @@ set(PGPLOT_CORE_SOURCES
   grpckg/grclos.c
   grpckg/grterm.c
   grpckg/grbpic.c
+  grpckg/grcurs.c
   grpckg/grepic.c
   grpckg/grpage.c
   grpckg/gretxt.c

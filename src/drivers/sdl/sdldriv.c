@@ -230,6 +230,78 @@ static void sdl_present(sdl_dev_t *dev)
     sdl_blit(dev, pix, ww, wh);
 }
 
+/* Device (picture) coordinates <-> window pixels for the cursor. */
+static int sdl_map_x(int d, int pdim, int wdim)
+{
+    return (int)((long long)d * wdim / (pdim > 0 ? pdim : 1));
+}
+static int sdl_map_y(int d, int pdim, int wdim)
+{
+    return (wdim - 1) - (int)((long long)d * wdim / (pdim > 0 ? pdim : 1));
+}
+static int sdl_unmap_x(int p, int pdim, int wdim)
+{
+    return (int)((long long)p * pdim / (wdim > 0 ? wdim : 1));
+}
+static int sdl_unmap_y(int p, int pdim, int wdim)
+{
+    return (int)((long long)(wdim - 1 - p) * pdim / (wdim > 0 ? wdim : 1));
+}
+
+/* Repaint the retained frame and overlay one rubber-band shape in
+ * window pixel coordinates (y down).  Modes follow GRCURS/PGBAND:
+ * 1 line, 2 rectangle, 3 two horizontal lines, 4 two vertical lines,
+ * 5 one horizontal line, 6 one vertical line, 7 crosshair. */
+static void sdl_band_draw(sdl_dev_t *dev, int mode, int x0, int y0,
+                          int x, int y, int ww, int wh)
+{
+    SDL_Renderer *r = dev->renderer;
+    if (r == NULL)
+        return;
+    if (dev->texture != NULL)
+        SDL_RenderCopy(r, dev->texture, NULL, NULL);
+    else
+        SDL_RenderClear(r);
+    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    switch (mode) {
+    case 1:
+        SDL_RenderDrawLine(r, x0, y0, x, y);
+        break;
+    case 2: {
+        SDL_Rect rc;
+        rc.x = x0 < x ? x0 : x;
+        rc.y = y0 < y ? y0 : y;
+        rc.w = (x0 > x ? x0 - x : x - x0);
+        rc.h = (y0 > y ? y0 - y : y - y0);
+        SDL_RenderDrawRect(r, &rc);
+        break;
+    }
+    case 3:
+        SDL_RenderDrawLine(r, 0, y0, ww - 1, y0);
+        if (y != y0)
+            SDL_RenderDrawLine(r, 0, y, ww - 1, y);
+        break;
+    case 4:
+        SDL_RenderDrawLine(r, x0, 0, x0, wh - 1);
+        if (x != x0)
+            SDL_RenderDrawLine(r, x, 0, x, wh - 1);
+        break;
+    case 5:
+        SDL_RenderDrawLine(r, 0, y, ww - 1, y);
+        break;
+    case 6:
+        SDL_RenderDrawLine(r, x, 0, x, wh - 1);
+        break;
+    case 7:
+        SDL_RenderDrawLine(r, 0, y, ww - 1, y);
+        SDL_RenderDrawLine(r, x, 0, x, wh - 1);
+        break;
+    default:
+        break;
+    }
+    SDL_RenderPresent(r);
+}
+
 /* ---- recorded drawing operations (replayed on window resize) ---- */
 
 static void sdl_rec_clear(sdl_dev_t *dev)
@@ -784,52 +856,140 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         }
         return;
 
-    case 17: { /* Read cursor */
+    case 17: { /* Read cursor (GRCURS protocol: rbuf[0..1] position,
+                * rbuf[2..3] anchor, rbuf[4] band mode, rbuf[5] posn;
+                * returns position in rbuf[0..1], key in chr[0]). */
         SDL_Event event;
-        int done = 0;
-        float wx = rbuf[0], wy = rbuf[1];
-        float xscale, yscale, xoff, yoff;
-        if (!dev || !dev->window) { *nbuf = 0; return; }
-        /* Present current state */
+        int done = 0, mode, posn;
+        int pw, ph, ww, wh;
+        int xc, yc, x0, y0, mx = 0, my = 0;
+
+        chr[0] = '\0';
+        *lchr = 1;
+        *nbuf = 0;
+        if (!dev || !dev->window || !dev->rc.px)
+            return;
+        mode = nintf_(rbuf[4]);
+        posn = nintf_(rbuf[5]) > 0;
+        if (mode < 0 || mode > 7)
+            mode = 0;
+
+        pw = dev->rc.w > 0 ? dev->rc.w : SDL_DRV_DEFAULT_W;
+        ph = dev->rc.h > 0 ? dev->rc.h : SDL_DRV_DEFAULT_H;
+        SDL_GetWindowSize(dev->window, &ww, &wh);
+        if (ww < 1) ww = pw;
+        if (wh < 1) wh = ph;
+
+        rbuf[0] = (float)(rbuf[0] < 0.0f ? 0.0f :
+                          rbuf[0] > (float)(pw - 1) ? (float)(pw - 1)
+                                                    : rbuf[0]);
+        rbuf[1] = (float)(rbuf[1] < 0.0f ? 0.0f :
+                          rbuf[1] > (float)(ph - 1) ? (float)(ph - 1)
+                                                    : rbuf[1]);
+        rbuf[2] = (float)(rbuf[2] < 0.0f ? 0.0f :
+                          rbuf[2] > (float)(pw - 1) ? (float)(pw - 1)
+                                                    : rbuf[2]);
+        rbuf[3] = (float)(rbuf[3] < 0.0f ? 0.0f :
+                          rbuf[3] > (float)(ph - 1) ? (float)(ph - 1)
+                                                    : rbuf[3]);
+        xc = sdl_map_x(nintf_(rbuf[0]), pw, ww);
+        yc = sdl_map_y(nintf_(rbuf[1]), ph, wh);
+        x0 = sdl_map_x(nintf_(rbuf[2]), pw, ww);
+        y0 = sdl_map_y(nintf_(rbuf[3]), ph, wh);
+
+        /* Present current state and position the pointer. */
         sdl_present(dev);
-        /* Device coords → window pixel mapping */
-        xscale = (float)dev->rc.w / (float)rbuf[4];
-        yscale = (float)dev->rc.h / (float)rbuf[5];
-        xoff = 0.0f;
-        yoff = 0.0f;
-        *chr = ' ';
-        *nbuf = 1;
+        SDL_RaiseWindow(dev->window);
+        if (posn)
+            SDL_WarpMouseInWindow(dev->window, xc, yc);
+        else {
+            SDL_GetMouseState(&mx, &my);
+            xc = mx < 0 ? 0 : mx >= ww ? ww - 1 : mx;
+            yc = my < 0 ? 0 : my >= wh ? wh - 1 : my;
+        }
+        if (mode != 0)
+            sdl_band_draw(dev, mode, x0, y0, xc, yc, ww, wh);
+
         while (!done) {
             while (SDL_PollEvent(&event)) {
                 switch (event.type) {
                 case SDL_QUIT:
                     exit(0);
+                case SDL_MOUSEMOTION:
+                    xc = event.motion.x < 0 ? 0 :
+                         event.motion.x >= ww ? ww - 1 : event.motion.x;
+                    yc = event.motion.y < 0 ? 0 :
+                         event.motion.y >= wh ? wh - 1 : event.motion.y;
+                    if (mode != 0)
+                        sdl_band_draw(dev, mode, x0, y0, xc, yc, ww, wh);
+                    break;
                 case SDL_MOUSEBUTTONDOWN:
-                case SDL_MOUSEBUTTONUP:
+                    xc = event.button.x < 0 ? 0 :
+                         event.button.x >= ww ? ww - 1 : event.button.x;
+                    yc = event.button.y < 0 ? 0 :
+                         event.button.y >= wh ? wh - 1 : event.button.y;
+                    switch (event.button.button) {
+                    case SDL_BUTTON_LEFT:
+                        chr[0] = 'A';
+                        break;
+                    case SDL_BUTTON_MIDDLE:
+                        chr[0] = 'D';
+                        break;
+                    default:
+                        chr[0] = 'X';
+                        break;
+                    }
                     done = 1;
                     break;
-                case SDL_KEYDOWN:
-                    *chr = (char)event.key.keysym.sym;
-                    if (*chr >= 32 && *chr <= 126)
+                case SDL_MOUSEBUTTONUP:
+                    /* Selection completes on button press. */
+                    break;
+                case SDL_KEYDOWN: {
+                    SDL_Keycode sym = event.key.keysym.sym;
+                    if (sym >= 32 && sym <= 126) {
+                        chr[0] = (char)sym;
                         done = 1;
-                    else if (event.key.keysym.sym == SDLK_RETURN ||
-                             event.key.keysym.sym == SDLK_KP_ENTER) {
-                        *chr = '\r';
+                    } else if (sym == SDLK_RETURN ||
+                               sym == SDLK_KP_ENTER) {
+                        chr[0] = '\r';
+                        done = 1;
+                    } else if (sym == SDLK_ESCAPE) {
+                        chr[0] = '\033';
                         done = 1;
                     }
                     break;
-                case SDL_MOUSEMOTION:
-                    wx = (float)event.motion.x / xscale;
-                    wy = (float)(dev->rc.h - event.motion.y) / yscale;
-                    rbuf[0] = wx;
-                    rbuf[1] = wy;
+                }
+                case SDL_WINDOWEVENT:
+                    if (event.window.event == SDL_WINDOWEVENT_EXPOSED) {
+                        sdl_present(dev);
+                    } else if (event.window.event ==
+                                   SDL_WINDOWEVENT_SIZE_CHANGED ||
+                               event.window.event ==
+                                   SDL_WINDOWEVENT_RESIZED) {
+                        sdl_replay(dev);
+                        SDL_GetWindowSize(dev->window, &ww, &wh);
+                        if (ww < 1) ww = pw;
+                        if (wh < 1) wh = ph;
+                        xc = xc >= ww ? ww - 1 : xc;
+                        yc = yc >= wh ? wh - 1 : yc;
+                        x0 = sdl_map_x(nintf_(rbuf[2]), pw, ww);
+                        y0 = sdl_map_y(nintf_(rbuf[3]), ph, wh);
+                    }
+                    if (mode != 0)
+                        sdl_band_draw(dev, mode, x0, y0, xc, yc, ww, wh);
+                    break;
+                default:
                     break;
                 }
             }
             if (!done)
-                SDL_Delay(10);
+                SDL_Delay(5);
         }
-        *nbuf = 1;
+        /* Remove the rubber band before returning. */
+        sdl_present(dev);
+        rbuf[0] = (float)sdl_unmap_x(xc, pw, ww);
+        rbuf[1] = (float)sdl_unmap_y(yc, ph, wh);
+        *nbuf = 2;
         return;
     }
 
