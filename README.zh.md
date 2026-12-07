@@ -216,8 +216,10 @@ export PGPLOT_NATIVE_TEXT=1
 画）。`PGPLOT_NATIVE_TEXT=0`（或 `NO`）可显式改回 Hershey 笔画。栅格驱动通
 过 `fc-match` 定位 DejaVu Sans 字体家族（与 matplotlib 默认一致：1 正体、
 2 粗体、3 斜体、4 粗斜体；含静态路径后备），`PGPLOT_PNG_TTF` 可指定具体
-TrueType 文件（一个文件服务四种字体）；驱动无法原生绘制的字符（希腊字母、
-标记符号、PGPLOT 转义标记等）逐字回退到 Hershey 笔画。
+TrueType 文件（一个文件服务四种字体）；若匹配到的字库没有真正的斜体
+（例如系统未安装 DejaVu Oblique），字体 3/4 会合成约 12° 倾斜，避免与
+字体 1/2 看起来完全相同；驱动无法原生绘制的字符（希腊字母、标记符号、
+PGPLOT 转义标记等）逐字回退到 Hershey 笔画。
 
 ## 目录结构
 

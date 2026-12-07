@@ -15,10 +15,24 @@ static FT_Face ftface[5];
 static int ftlib_state = -1;        /* -1 untried, 0 failed, 1 ready */
 static int ftface_tried[5];
 static float ftcap64[5];            /* measured cap height at 64 px */
+static int ftface_italic[5];        /* face has a real italic style */
 static int ftsize_face = -1;
 static int ftsize_px = -1;
 static char ftpath[5][512];
 static int ftpath_tried[5];
+
+/* Synthesized oblique slope (about 12 degrees) for PGPLOT fonts 3/4
+ * when the matched file has no italic style.  Without it, fc-match
+ * silently returns the upright face on systems without DejaVu Oblique,
+ * making fonts 1 and 3 (and 2 and 4) look identical. */
+#define FT_SHEAR_SLOPE 0.21f
+
+static float ft_shear(int fi)
+{
+    if ((fi == 3 || fi == 4) && !ftface_italic[fi])
+        return FT_SHEAR_SLOPE;
+    return 0.0f;
+}
 
 int pgt_ft_ready(void)
 {
@@ -113,6 +127,8 @@ static FT_Face ft_face(int fi)
         path = ft_font_file(fi);
         if (path != NULL && FT_New_Face(ftlib, path, 0,
                                         &ftface[fi]) == 0) {
+            ftface_italic[fi] =
+                (ftface[fi]->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
             /* Measure the cap height ('H') at 64 px for sizing. */
             if (FT_Set_Pixel_Sizes(ftface[fi], 0, 64) == 0 &&
                 FT_Load_Char(ftface[fi], 'H', FT_LOAD_NO_BITMAP) == 0) {
@@ -247,10 +263,17 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
     if (ft_set_size(face, font, sizepx) != 0)
         return 0.0f;
     rad = orient_deg * (double)(3.14159265359 / 180.0);
-    m.xx = (FT_Fixed)(cos(rad) * 65536.0);
-    m.xy = (FT_Fixed)(-sin(rad) * 65536.0);
-    m.yx = (FT_Fixed)(sin(rad) * 65536.0);
-    m.yy = (FT_Fixed)(cos(rad) * 65536.0);
+    {
+        double c = cos(rad), s = sin(rad);
+        double k = (double)ft_shear(font);
+        /* FreeType matrix = rotation × shear.  The shear maps
+         * (x,y) -> (x + k*y, y), i.e. an oblique glyph in y-up
+         * device coordinates. */
+        m.xx = (FT_Fixed)(c * 65536.0);
+        m.xy = (FT_Fixed)((c * k - s) * 65536.0);
+        m.yx = (FT_Fixed)(s * 65536.0);
+        m.yy = (FT_Fixed)((s * k + c) * 65536.0);
+    }
     /* Subpixel positioning: pass the fractional part of the pen
      * position to FreeType as a 26.6 device-space delta, so glyphs
      * are rasterised at their true position instead of snapping to

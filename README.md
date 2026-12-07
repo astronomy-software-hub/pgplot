@@ -219,7 +219,10 @@ Set `PGPLOT_NATIVE_TEXT=0` (or `NO`) to draw Hershey strokes instead.
 | 4 script | Times-BoldItalic (the standard 14 fonts have no script face) | DejaVu Sans Bold Oblique |
 
 The raster drivers locate DejaVu faces through `fc-match` with static
-path fallbacks; the default family matches matplotlib's default.
+path fallbacks; the default family matches matplotlib's default.  When
+the matched file has no real italic style (for example DejaVu Oblique
+is not installed), fonts 3 and 4 are drawn with a synthesized ~12°
+oblique so they stay distinct from fonts 1 and 2.
 `PGPLOT_PNG_TTF` points them at a specific TrueType file (one file
 serves all four styles). Characters a driver cannot render
 natively (Greek letters, markers, PGPLOT escape markup, ...) fall back

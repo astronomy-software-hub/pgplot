@@ -2,9 +2,12 @@
  *
  * Usage: example_fonts [device]      (default /ps)
  *
- * By default the text is drawn with the built-in Hershey stroke fonts.
- * With PGPLOT_NATIVE_TEXT=1 and a driver that supports it (/PDF or
- * /PS), the same strings are drawn with outline fonts instead.
+ * Each PGPLOT font number selects a different glyph design.  On
+ * capable drivers native (outline) text is the default: /PDF and /PS
+ * use the Times faces, while the raster/window drivers use DejaVu via
+ * FreeType.  Run with PGPLOT_NATIVE_TEXT=0 to see the original
+ * Hershey stroke fonts, whose italic and script styles are the most
+ * distinct from the normal font.
  */
 #include <stdio.h>
 #include <cpgplot.h>
