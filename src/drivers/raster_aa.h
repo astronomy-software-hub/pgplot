@@ -144,8 +144,13 @@ static inline int pnr_set_size(pnr_ctx *c, int w, int h)
         c->iw = c->ih = 0;
         return 0;
     }
-    if (c->gamma_on || c->gamma == 0.0f)
-        pnr_build_tables(c);
+    /* Gamma-correct compositing is the engine default; a caller that
+     * wants the legacy encoded-space blend sets gamma_on = 0. */
+    if (c->gamma == 0.0f) {
+        c->gamma = PNR_GAMMA;
+        c->gamma_on = 1;
+    }
+    pnr_build_tables(c);
     if (c->trans) {
         memset(c->px, 0, (size_t)c->iw * (size_t)c->ih * 4);
     } else {
