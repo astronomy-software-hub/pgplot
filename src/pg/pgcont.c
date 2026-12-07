@@ -159,7 +159,7 @@ static void pgcnsc_(const float z[], const int *mx, const int *my,
     jj = j - *ja + 1;
     for (i = *ia; i <= *ib - 1; i++) {
         ii = i - *ia + 1;
-        if (flags[jj][ii][1] &&
+        if (flags[jj][ii][0] &&
             z[(j - 1) * *mx + (i - 1)] > z[(j - 1) * *mx + i]) {
             const int up = 1;
             pgcn01_(z, mx, my, ia, ib, ja, jb, z0, plot,
