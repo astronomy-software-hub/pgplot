@@ -70,7 +70,7 @@ set(PGPLOT_DATA_DIR "${CMAKE_INSTALL_FULL_LIBEXECDIR}/pgplot/")
 set(PGPLOT_WITH_X11 ${PGPLOT_WITH_X11_VALUE})
 set(PGPLOT_WITH_SDL ${PGPLOT_WITH_SDL_VALUE})
 set(PGPLOT_WITH_PNG ${PGPLOT_WITH_PNG_VALUE})
-configure_file(pgplot_config.h.in
+configure_file(cmake/pgplot_config.h.in
   "${PROJECT_BINARY_DIR}/include/pgplot/pgplot_config.h" @ONLY)
 
 add_subdirectory(src)

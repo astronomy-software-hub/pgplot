@@ -85,7 +85,8 @@ pgplot/
 ├── CMakeLists.txt              # 顶层：选项、依赖探测、全局目标
 ├── cmake/                      # 辅助模块（驱动注册宏、pkg-config 生成）
 ├── pkgconfig/                  # pgplot.pc.in / cpgplot.pc.in 模板
-├── pgplot_config.h.in          # configure_file 模板（默认路径/驱动开关/版本）
+├── cmake/
+│   └── pgplot_config.h.in      # configure_file 模板（默认路径/驱动开关/版本）
 ├── include/pgplot/
 │   ├── cpgplot.h               # 兼容头（110 个 cpg* 原型，与原版逐签名一致）
 │   ├── pgplot.h                # 新头：Fortran ABI 声明（供混合编程参考）
@@ -262,7 +263,7 @@ option(PGPLOT_BUILD_SERVERS  "pgxwin_server/pgdisp" 自动)
 option(PGPLOT_BUILD_EXAMPLES "示例与回归" ON)
 
 # 关键机制
-configure_file(pgplot_config.h.in pgplot_config.h @ONLY)  # 版本号/默认数据路径/驱动开关
+configure_file(cmake/pgplot_config.h.in pgplot_config.h @ONLY)  # 版本号/默认数据路径/驱动开关
 add_subdirectory(fonts)   # 产出 grfont_data.c（自定义命令）+ grfont.dat（安装件）
 add_subdirectory(drivers) # 每驱动一个 OBJECT 库 → registry.c 汇总 → libpgplot
 │   # cpg* 编入 libpgplot；安装期创建 libcpgplot.so 兼容符号链接
