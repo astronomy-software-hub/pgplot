@@ -158,12 +158,25 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
                     const int *mode)
 {
     int ix1, ix2, iy1, iy2, i, iv, ix, iy, j, npix, lchr = 0;
+    int linear = 0;
     float den, av, sfac = 65000.0f, sfacl;
     float xxaa, xxbb, yyaa, yybb, xyaa, xybb, yxaa, yxbb;
     float xyaa_iy, yxaa_iy;
     float buffer[1027];      /* BUFFER(1..1026), 1-based in the original */
     char chr[1];
 
+    /* Optional bilinear image resampling (PGPLOT_IMAGE_FILTER=linear
+     * or bilinear).  The default remains PGPLOT's nearest-neighbour
+     * sampling, which is what the original library and its golden
+     * tests specify. */
+    {
+        char fbuf[16];
+        int flv;
+        grgenv_("IMAGE_FILTER", fbuf, &flv, 12, (int)sizeof(fbuf));
+        if (flv > 0 && (fbuf[0] == 'l' || fbuf[0] == 'L' ||
+                        fbuf[0] == 'b' || fbuf[0] == 'B'))
+            linear = 1;
+    }
     ix1 = nintf_(GRXMIN(GRCIDE)) + 1;
     ix2 = nintf_(GRXMAX(GRCIDE)) - 1;
     iy1 = nintf_(GRYMIN(GRCIDE)) + 1;
@@ -186,13 +199,46 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
         npix = 0;
         buffer[1] = (float)iy;              /* BUFFER(2) = IY */
         for (ix = ix1; ix <= ix2; ix++) {
-            i = nintf_(xyaa_iy + xxbb * (float)ix);
-            if (i < *i1 || i > *i2)
-                continue;
-            j = nintf_(yxaa_iy - yxbb * (float)ix);
-            if (j < *j1 || j > *j2)
-                continue;
-            av = a[(j - 1) * *idim + (i - 1)];
+            float fi = xyaa_iy + xxbb * (float)ix;
+            float fj = yxaa_iy - yxbb * (float)ix;
+            if (!linear) {
+                i = nintf_(fi);
+                if (i < *i1 || i > *i2)
+                    continue;
+                j = nintf_(fj);
+                if (j < *j1 || j > *j2)
+                    continue;
+                av = a[(j - 1) * *idim + (i - 1)];
+            } else {
+                /* Bilinear sample of the array values at (fi,fj). */
+                float tx, ty, av00, av10, av01, av11;
+                int i0, j0, i1c, j1c;
+                if (fi < (float)*i1 - 0.5f || fi > (float)*i2 + 0.5f ||
+                    fj < (float)*j1 - 0.5f || fj > (float)*j2 + 0.5f)
+                    continue;
+                i0 = (int)floorf(fi);
+                j0 = (int)floorf(fj);
+                tx = fi - (float)i0;
+                ty = fj - (float)j0;
+                i1c = i0 + 1;
+                j1c = j0 + 1;
+                if (i0 < *i1) i0 = *i1;
+                if (i1c < *i1) i1c = *i1;
+                if (i0 > *i2) i0 = *i2;
+                if (i1c > *i2) i1c = *i2;
+                if (j0 < *j1) j0 = *j1;
+                if (j1c < *j1) j1c = *j1;
+                if (j0 > *j2) j0 = *j2;
+                if (j1c > *j2) j1c = *j2;
+                av00 = a[(j0 - 1) * *idim + (i0 - 1)];
+                av10 = a[(j0 - 1) * *idim + (i1c - 1)];
+                av01 = a[(j1c - 1) * *idim + (i0 - 1)];
+                av11 = a[(j1c - 1) * *idim + (i1c - 1)];
+                av = (1.0f - tx) * (1.0f - ty) * av00 +
+                     tx * (1.0f - ty) * av10 +
+                     (1.0f - tx) * ty * av01 +
+                     tx * ty * av11;
+            }
             if (*a2 > *a1) {
                 av = av > *a2 ? *a2 : (av < *a1 ? *a1 : av);
             } else {

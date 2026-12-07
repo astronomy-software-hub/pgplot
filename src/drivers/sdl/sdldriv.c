@@ -260,7 +260,19 @@ static int sdl_replay(sdl_dev_t *dev)
     tmp.iw = tmp.ih = 0;
     tmp.w = ww;
     tmp.h = wh;
-    tmp.ss = 1;                 /* interactive: no supersampling */
+    /* Supersampling for the replay is opt-in: PGPLOT_SDL_REPLAY_SS=2..4.
+     * The default (1) keeps window resizing responsive. */
+    tmp.ss = 1;
+    {
+        char b[16];
+        int lv;
+        grgenv_("SDL_REPLAY_SS", b, &lv, 13, (int)sizeof(b));
+        if (lv > 0) {
+            int v = atoi(b);
+            if (v >= 1 && v <= 4)
+                tmp.ss = v;
+        }
+    }
     tmp.dpi = dev->rc.dpi * (float)ww / (float)dev->rec.w;
     tmp.cindex = 1;
     if (!pnr_set_size(&tmp, ww, wh)) {
@@ -343,9 +355,20 @@ static int sdl_replay(sdl_dev_t *dev)
             break;
         }
     }
-    free(dev->replay_px);
-    dev->replay_px = tmp.px;
-    tmp.px = NULL;
+    if (tmp.ss > 1) {
+        /* Resample the supersampled replay to window size (Lanczos). */
+        if (pnr_output(&tmp) == NULL || tmp.out == NULL) {
+            pnr_free(&tmp);
+            return 0;
+        }
+        free(dev->replay_px);
+        dev->replay_px = tmp.out;
+        tmp.out = NULL;
+    } else {
+        free(dev->replay_px);
+        dev->replay_px = tmp.px;
+        tmp.px = NULL;
+    }
     dev->replay_w = ww;
     dev->replay_h = wh;
     dev->replay_serial = dev->rec.n;
@@ -529,6 +552,15 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 
     case 10: /* Close workstation */
         if (!dev) return;
+        /* Make sure the held frame matches the current window size:
+         * if the user resized during drawing, a mid-drawing replay may
+         * already be stale. */
+        if (dev->window) {
+            int w = 0, h = 0;
+            SDL_GetWindowSize(dev->window, &w, &h);
+            if (w > 0 && h > 0 && (w != dev->rc.w || h != dev->rc.h))
+                sdl_replay(dev);
+        }
         /* The X11 driver keeps its window alive through the external
          * pgxwin_server; with a single-process SDL driver the closest
          * equivalent is to hold the final frame until the user
@@ -660,8 +692,18 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 
     case 14: /* End picture */
         if (!dev) return;
-        if (dev->needs_present)
-            sdl_present(dev);
+        {
+            int w = 0, h = 0;
+            if (dev->window)
+                SDL_GetWindowSize(dev->window, &w, &h);
+            if (w > 0 && h > 0 && (w != dev->rc.w || h != dev->rc.h)) {
+                /* The window was resized; re-render the completed
+                 * picture at its resolution. */
+                sdl_replay(dev);
+            } else if (dev->needs_present) {
+                sdl_present(dev);
+            }
+        }
         return;
 
     case 15: /* Set color index */
@@ -687,9 +729,10 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                     exit(0);
                 } else if (event.type == SDL_WINDOWEVENT) {
                     if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
-                        event.window.event == SDL_WINDOWEVENT_RESIZED ||
-                        event.window.event == SDL_WINDOWEVENT_EXPOSED)
+                        event.window.event == SDL_WINDOWEVENT_RESIZED)
                         sdl_replay(dev);
+                    else if (event.window.event == SDL_WINDOWEVENT_EXPOSED)
+                        sdl_present(dev);
                 }
             }
         }

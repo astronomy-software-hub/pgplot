@@ -185,7 +185,9 @@ The raster/window engines composite coverage in **linear light** (gamma 2.2, ove
 
 For figures that need more, `PGPLOT_PNG_SUPERSAMPLE=2` (up to 4) rasters at 2x2 (or NxN) subpixel resolution and resamples down with a separable **Lanczos-3** filter: visibly smoother curves and text at about 4x the render time; `1` (the default) turns it off.
 
-Interactive SDL windows **record the drawing operations** (lines, dots, fills, polygons, image rows, text glyphs and attribute changes) and, when the user resizes the window, re-rasterise the whole picture at the new resolution — vector-crisp text and curves, not a stretched bitmap. If the recording cannot be used (or has changed since the last replay), the driver falls back to Lanczos-3 resampling of the retained frame, and the backend's best texture filtering (`SDL_HINT_RENDER_SCALE_QUALITY=best`) is the last resort.
+Interactive SDL windows **record the drawing operations** (lines, dots, fills, polygons, image rows, text glyphs and attribute changes) and, when the user resizes the window, re-rasterise the whole picture at the new resolution — vector-crisp text and curves, not a stretched bitmap. If the recording cannot be used (or has changed since the last replay), the driver falls back to Lanczos-3 resampling of the retained frame, and the backend's best texture filtering (`SDL_HINT_RENDER_SCALE_QUALITY=best`) is the last resort. Set `PGPLOT_SDL_REPLAY_SS=2` (up to 4) to supersample the replay as well; the default (1) keeps resizing responsive.
+
+Image resampling is nearest-neighbour by default, matching the original library. Set `PGPLOT_IMAGE_FILTER=linear` (or `bilinear`) to bilinearly interpolate array values when images are scaled or rotated — the matplotlib-style `imshow` behaviour, opt-in so the default output stays byte-compatible.
 
 PGPLOT's image API samples the data array onto the device pixel grid by definition (there is no interpolation parameter, unlike `imshow`); the engine renders those pixel blocks area-correctly, and under supersampling the final filter keeps their edges clean.
 

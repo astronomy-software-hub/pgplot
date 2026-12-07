@@ -314,3 +314,10 @@
 - **触发**：flush 事件泵与关闭保持循环中的 `SDL_WINDOWEVENT_SIZE_CHANGED/RESIZED`；重放结果缓存并在 `sdl_present` 中优先使用（`replay_serial == rec.n`），否则回退 Lanczos 重采样
 - **验证**：1200×960 → 640×520 与 → 1000×800 两次缩放截图，内容完整、文字清晰、无网格缝；绘制后再次 present 时串号正确回退；CTest 4/4、全部示例与 SDL 冒烟
 - **限制**：重放期间不做超采样（交互帧率优先）；文本大小按各向同性 `min` 缩放，位置按各向异性缩放；录制占用内存约为绘制操作总量（图像行 1 字节/像素）
+
+## 2026-12-07 — 两个可选开关：图像双线性插值 + SDL 重放超采样
+
+- **`PGPLOT_IMAGE_FILTER=linear|bilinear`**：grimg2 在映射图像的连续坐标 (fi,fj) 上对数组值做双线性插值（四邻域、边界钳制），再走原有 transfer function/颜色索引映射；默认仍为最近邻，保持与原版逐字节一致的默认输出与 golden 测试
+- **`PGPLOT_SDL_REPLAY_SS=2..4`**：SDL 重放可选的超采样倍数（默认 1，速度优先）；重放缓冲区以 ss× 栅格化后用 pnr_output 的 Lanczos-3 降采样再上屏
+- **重放时机修复**：缩放事件若在绘制中途到达，重放的是半成品；在 end-picture（op14）与关闭进入保持前各补一次“窗口尺寸 != 画幅尺寸则重放”，确保最终画面完整；flush 中 EXPOSED 只 present、仅 SIZE_CHANGED/RESIZED 触发重放，避免绘制期间反复全量重放
+- **验证**：example_contour 在 1200×960→800×640 下 ss=2 重放完整（rec=909 事件）；example_showcase（rec=73874 事件，含图像行）在 900×720 下 ss=2 重放完整；`PGPLOT_IMAGE_FILTER=linear` 渲染正常；CTest 4/4

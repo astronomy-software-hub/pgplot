@@ -435,6 +435,8 @@ protocol, are documented in `include/pgplot/driver.h` and
 | `PGPLOT_PNG_AA` | anti-aliased RGBA engine for `/PNG` (default 1; `0` keeps the original indexed-palette output) |
 | `PGPLOT_PNG_SUPERSAMPLE` | `/PNG` supersampling factor 1–4 (default 1); 2 renders at 2×2 and downsamples with Lanczos-3 |
 | `PGPLOT_PNG_GAMMA` | linear-light blending gamma for `/PNG` (default 2.2) |
+| `PGPLOT_IMAGE_FILTER` | `linear`/`bilinear` enables bilinear image resampling (default nearest-neighbour, original behaviour) |
+| `PGPLOT_SDL_REPLAY_SS` | supersampling factor 1–4 for the SDL resize replay (default 1, speed first) |
 | `PGPLOT_PNG_AA` | `/PNG` renderer: `0`/`1` restores the legacy indexed-palette output (anti-aliased RGBA is the default) |
 | `PGPLOT_PNG_TTF` | TrueType file for `/PNG` native text (one file serves all four styles; default: DejaVu via `fc-match`) |
 | `PGPLOT_PNG_WIDTH`/`HEIGHT` | `/PNG` logical size in pixels (default 1700x1360; dpi follows the width, physical width stays 10 in) |
