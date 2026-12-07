@@ -23,9 +23,9 @@
 #define SDL_DRV_MAXDEV    8
 #define SDL_DRV_NCOLORS   256
 #ifdef PN_HAVE_FREETYPE
-#define SDL_DRV_CAPS      "ICTATRQNYNST"
+#define SDL_DRV_CAPS      "ICTATRPNYNST"
 #else
-#define SDL_DRV_CAPS      "ICTATRQNYNS"
+#define SDL_DRV_CAPS      "ICTATRPNYNS"
 #endif
 #define SDL_DRV_IDENT     "PGPLOT /SDL"
 #define SDL_DRV_DEFNAM    ""

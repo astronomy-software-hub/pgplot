@@ -93,7 +93,7 @@ static void xw_push_image(xw_dev *dev)
                   bmask = vis->blue_mask;
     int i, x, y;
     unsigned char *dst;
-    int rr = 0, gg = 8, bb = 16;
+    int rr, gg, bb;
 
     if (dev->img != NULL &&
         (dev->img->width != dev->rc.w || dev->img->height != dev->rc.h)) {
@@ -117,12 +117,21 @@ static void xw_push_image(xw_dev *dev)
             return;
         }
         dev->img->byte_order = LSBFirst;
-        for (i = 0; i < 32; i++) {
-            if (rmask & (1UL << i)) rr = i;
-            if (gmask & (1UL << i)) gg = i;
-            if (bmask & (1UL << i)) bb = i;
-        }
     }
+    /* Channel shifts come from the visual masks and are recomputed on
+     * every push: they only exist inside this function, and skipping
+     * the scan made later pushes shift by the uninitialized value.
+     * Take the LOWEST set bit of each mask; keeping the last match
+     * would yield the highest bit instead. */
+    rr = gg = bb = -1;
+    for (i = 0; i < 32; i++) {
+        if (rr < 0 && (rmask & (1UL << i))) rr = i;
+        if (gg < 0 && (gmask & (1UL << i))) gg = i;
+        if (bb < 0 && (bmask & (1UL << i))) bb = i;
+    }
+    if (rr < 0) rr = 16;
+    if (gg < 0) gg = 8;
+    if (bb < 0) bb = 0;
     dst = (unsigned char *)dev->img->data;
     for (y = 0; y < dev->rc.h; y++) {
         /* engine row 0 is at the bottom; image rows start at top */
