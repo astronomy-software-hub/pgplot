@@ -18,6 +18,7 @@ default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.
 | `example_showcase` | high-detail composite: Mandelbrot escape-time map (`cpgimag`, 225-step rainbow) + 30 `cpgcont` levels + escape-orbit polyline + `cpgwedg` |
 | `example_fonts` | `cpgscf` — the four built-in font styles and inline font escapes |
 | `example_window` | `cpgcurs` — interactive marker placement on `/sdl` |
+| `example_input` | `cpgband` + `cpgcurs` — all eight rubber-band modes, mouse-button aliases (`A`/`D`/`X`), and keyboard commands (`0`-`7`, `p`, `c`, `h`, `q`) |
 
 ## Fortran examples (`f/`, uses the Fortran ABI `pg*`)
 
@@ -35,6 +36,7 @@ cd build/examples        # after cmake --build build
 ./example_line_plot /pdf     # -> pgplot.pdf
 ./example_line_plot /null    # runs without output (smoke test)
 ./example_window /sdl        # interactive: click to place markers, X quits
+./example_input /sdl         # interactive: rubber-band modes + keys, q quits
 ./example_fonts /pdf         # the four built-in font styles
 PGPLOT_NATIVE_TEXT=1 ./example_fonts /pdf   # Helvetica/Times outline text
 ```
