@@ -12,7 +12,7 @@
  * rows.  The window is mapped only after its first frame is pushed,
  * so the window manager never latches an empty frame.
  *
- * Default window 1200x960 at 120 dpi (the plot's physical width stays
+ * Default window 900x720 at 90 dpi (the plot's physical width stays
  * 10 inches; PGPLOT_XW_WIDTH/HEIGHT override).  PGPLOT_XW_HOLD=0
  * skips the linger-on-close wait (default: wait for the user).
  */
@@ -37,8 +37,8 @@
 
 #define XW_MAXDEV 8
 #define XW_NCOLORS 256
-#define XW_DEF_WIDTH 1200
-#define XW_DEF_HEIGHT 960
+#define XW_DEF_WIDTH 900
+#define XW_DEF_HEIGHT 720
 #define XW_BASE_WIDTH 1200
 #define XW_BASE_DPI 120.0f
 

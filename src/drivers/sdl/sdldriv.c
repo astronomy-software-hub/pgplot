@@ -29,8 +29,8 @@
 #endif
 #define SDL_DRV_IDENT     "PGPLOT /SDL"
 #define SDL_DRV_DEFNAM    ""
-#define SDL_DRV_DEFAULT_W 1200
-#define SDL_DRV_DEFAULT_H 960
+#define SDL_DRV_DEFAULT_W 900
+#define SDL_DRV_DEFAULT_H 720
 #define SDL_DRV_BASE_W    1200    /* width at which the base dpi applies */
 #define SDL_DRV_BASE_DPI  120.0f
 
@@ -438,7 +438,7 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 3: /* Resolution: dpi follows the window width so the plot's
-             * physical width stays 10 inches (120 dpi at 1200 px). */
+             * physical width stays 10 inches (90 dpi at 900 px). */
         rbuf[0] = SDL_DRV_BASE_DPI * ((float)SDL_DRV_DEFAULT_W /
                                       (float)SDL_DRV_BASE_W);
         rbuf[1] = rbuf[0];
