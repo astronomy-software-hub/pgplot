@@ -61,7 +61,7 @@
 #define PN_BASE_WIDTH  1700     /* width at which the base dpi applies */
 #define PN_BASE_DPI    170.0f   /* logical dpi at PN_BASE_WIDTH */
 #define PN_NCOLORS 256
-#define PN_CAPABILITIES_AA      "HNNNTRPNYNNT"
+#define PN_CAPABILITIES_AA      "HNNATRPNYNNT"
 #define PN_CAPABILITIES_LEGACY  "HNNNNRPNYN"
 #define PN_DEFAULT_FILENAME "pgplot.png"
 #define PN_IDENT_BASIC  "PGPLOT /png"
@@ -93,6 +93,9 @@ typedef struct pn_device {
     pn_color_comp ctable[PN_NCOLORS * 3];
     pn_color_idx cindex;
     int devnum;
+    int pn_npts;            /* polygon fill: vertices expected/received */
+    int pn_ptgot;           /* polygon fill: vertices received so far */
+    float *pn_vx, *pn_vy;   /* polygon fill: accumulated vertices */
 } pn_device;
 
 static pn_device **pn_devices;
@@ -517,6 +520,104 @@ static void pn_ft_blend(pn_device *dev, FT_GlyphSlot slot,
 }
 #endif /* PN_HAVE_FREETYPE */
 
+/* Filled polygon with analytic horizontal coverage and 8-level
+ * vertical supersampling: per pixel row the crossings are evaluated at
+ * 8 sub-scanlines (float precision), each pixel's coverage is the mean
+ * of the exact inside-span overlap along x.  Even-odd rule via sorted
+ * crossing pairs, matching GRFA's software scan. */
+#define PN_FILL_SUB 8
+static void pn_fill_polygon_aa(pn_device *dev, int n,
+                               const float *px, const float *py,
+                               pn_color_idx idx)
+{
+    const pn_color_comp *rgb;
+    float *xs;
+    float minx, maxx, miny, maxy;
+    int erase, row, i, k, xa, xb, ya, yb;
+
+    if (dev->error || n < 3)
+        return;
+    xs = malloc(sizeof(float) * (size_t)n);
+    if (!xs)
+        return;
+    erase = (dev->trans && idx == 0);
+    rgb = erase ? NULL : &dev->ctable[idx * 3];
+
+    minx = maxx = px[0];
+    miny = maxy = py[0];
+    for (i = 1; i < n; i++) {
+        if (px[i] < minx) minx = px[i];
+        if (px[i] > maxx) maxx = px[i];
+        if (py[i] < miny) miny = py[i];
+        if (py[i] > maxy) maxy = py[i];
+    }
+    xa = (int)floorf(minx) - 1;
+    xb = (int)ceilf(maxx) + 1;
+    ya = (int)floorf(miny) - 1;
+    yb = (int)ceilf(maxy) + 1;
+    if (xa < 0) xa = 0;
+    if (ya < 0) ya = 0;
+    if (xb > dev->w - 1) xb = dev->w - 1;
+    if (yb > dev->h - 1) yb = dev->h - 1;
+
+    /* Per-row accumulation with a small coverage accumulator. */
+    {
+        int *acc = calloc(sizeof(int), (size_t)(xb - xa + 1));
+        if (!acc) {
+            free(xs);
+            return;
+        }
+        for (row = ya; row <= yb; row++) {
+            int sub, xx;
+            memset(acc, 0, (size_t)(xb - xa + 1));
+            for (sub = 0; sub < PN_FILL_SUB; sub++) {
+                float ys = row + (sub + 0.5f) / (float)PN_FILL_SUB;
+                int nc = 0;
+                for (i = 0; i < n; i++) {
+                    int j = (i + 1) % n;
+                    float y0 = py[i], y1 = py[j];
+                    if ((y0 <= ys && ys < y1) || (y1 <= ys && ys < y0)) {
+                        float t = (ys - y0) / (y1 - y0);
+                        xs[nc++] = px[i] + t * (px[j] - px[i]);
+                        if (nc > n)
+                            break;
+                    }
+                }
+                /* sort crossings (insertion sort; polygons are small) */
+                for (i = 1; i < nc; i++) {
+                    float v = xs[i];
+                    for (k = i - 1; k >= 0 && xs[k] > v; k--)
+                        xs[k + 1] = xs[k];
+                    xs[k + 1] = v;
+                }
+                for (i = 0; i + 1 < nc; i += 2) {
+                    float a = xs[i], b = xs[i + 1];
+                    int c0, c1;
+                    if (b < (float)xa || a > (float)(xb + 1))
+                        continue;
+                    c0 = a > (float)xa ? (int)floorf(a) : xa;
+                    c1 = b < (float)(xb + 1) ? (int)ceilf(b) : xb + 1;
+                    for (xx = c0; xx < c1; xx++) {
+                        float lo = a > (float)xx ? a : (float)xx;
+                        float hi = b < (float)(xx + 1) ? b : (float)(xx + 1);
+                        float ov = hi - lo;
+                        if (ov > 0.0f)
+                            acc[xx - xa] +=
+                                (int)(ov * 255.0f / PN_FILL_SUB + 0.5f);
+                    }
+                }
+            }
+            for (xx = xa; xx <= xb; xx++) {
+                int cv = acc[xx - xa];
+                if (cv > 0)
+                    pn_blend(dev, xx, row, rgb, cv > 255 ? 255 : cv);
+            }
+        }
+        free(acc);
+    }
+    free(xs);
+}
+
 static void pn_start_plot(pn_device *dev, int w, int h)
 {
     dev->w = w;
@@ -797,6 +898,10 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         dev->aa = pn_default_aa;
         dev->lw_units = 1;
         dev->lw_px = 0.005f * PN_BASE_DPI;
+        dev->pn_npts = 0;
+        dev->pn_ptgot = 0;
+        dev->pn_vx = NULL;
+        dev->pn_vy = NULL;
         rbuf[0] = (float)devnum;
         rbuf[1] = 1.0f;
         *nbuf = 2;
@@ -807,6 +912,8 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         pn_device *dev = PN_DEV;
         int devnum = dev->devnum;
         free(dev->filename);
+        free(dev->pn_vx);
+        free(dev->pn_vy);
         free(dev);
         pn_devices[devnum] = NULL;
         if (pn_active == devnum)
@@ -856,6 +963,40 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 18: /* Erase alpha */
     case 23: /* Escape */
         return;
+
+    case 20: { /* Polygon fill (capability 'A'); GRFA contract */
+        dev = PN_DEV;
+        if (!dev->aa)
+            return;
+        if (dev->pn_npts == 0) {
+            int nv = (int)(rbuf[0] + 0.5f);
+            if (nv < 3)
+                return;
+            {
+                float *vx = realloc(dev->pn_vx, sizeof(float) * (size_t)nv);
+                float *vy = realloc(dev->pn_vy, sizeof(float) * (size_t)nv);
+                if (!vx || !vy) {
+                    free(vx);
+                    free(vy);
+                    return;
+                }
+                dev->pn_vx = vx;
+                dev->pn_vy = vy;
+            }
+            dev->pn_npts = nv;
+            return;
+        }
+        dev->pn_vx[dev->pn_ptgot] = rbuf[0] + 0.5f;
+        dev->pn_vy[dev->pn_ptgot] = rbuf[1] + 0.5f;
+        dev->pn_ptgot++;
+        if (dev->pn_ptgot >= dev->pn_npts) {
+            pn_fill_polygon_aa(dev, dev->pn_npts,
+                               dev->pn_vx, dev->pn_vy, dev->cindex);
+            dev->pn_npts = 0;
+            dev->pn_ptgot = 0;
+        }
+        return;
+    }
 
     case 21: /* Set color representation */
         pn_set_crep(PN_DEV, (int)rbuf[0],
