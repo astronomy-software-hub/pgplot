@@ -96,7 +96,7 @@ static int pg_font_read_fortran(FILE *f)
 static int pg_font_read_file(const char *path, int len)
 {
     FILE *f;
-    unsigned char hdr[16];
+    unsigned char hdr[20];
     unsigned char rawi[PG_FONT_MAXCHR * 4];
     unsigned char rawb[PG_FONT_MAXBUF * 2];
     char buf[256];
@@ -113,8 +113,10 @@ static int pg_font_read_file(const char *path, int len)
     if (fread(hdr, 1, 4, f) != 4)
         goto fail;
     if (memcmp(hdr, "PGFT", 4) == 0) {
-        /* Format 1: self-describing. */
-        if (fread(hdr + 4, 1, 12, f) != 12 || le32(hdr + 4) != 1)
+        /* Format 1: self-describing.  Header is 20 bytes: magic,
+         * version, NC1, NC2, buffer words used (the last one ignored;
+         * it is derived from INDEX at run time). */
+        if (fread(hdr + 4, 1, 16, f) != 16 || le32(hdr + 4) != 1)
             goto fail;
         if (fread(rawi, 1, sizeof(rawi), f) != sizeof(rawi) ||
             fread(rawb, 1, sizeof(rawb), f) != sizeof(rawb))
