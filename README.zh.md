@@ -25,20 +25,25 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 ## 输出效果：与原版一致——并修掉了原版的 bug
 
 下图由**同一份示例源码**生成，分别链接本库与原版 Fortran PGPLOT 5.2.2，
-在同一 `/png` 设备、同一尺寸（1700 × 1360）下渲染。
+在同一 `/png` 设备、同一尺寸（850 × 680）下渲染。
 
-**`example_image`——原版把每行超过 1024 像素的图像列静默丢弃；本重写按协议
-分段发送、一个像素不丢**（grimg2 对长行分块）：
+**`example_showcase`——高精细复合示例：曼德博逃逸时间图（311 × 233 平滑
+彩虹渐变）叠加 30 层细等值线、混沌点逃逸轨道虚线和右缘色条：**
 
-![image 示例：本项目 vs 原版](docs/images/compare_image.png)
+![showcase 示例：本项目 vs 原版](docs/images/compare_showcase.png)
+
+同一示例由本库渲染的 1700 × 1360 高清单图——超过原版 1024 像素行限制的
+图像行按协议分块发送、一个像素不丢：
+
+![showcase 1700 x 1360 高清](docs/images/showcase_hd.png)
+
+**`example_fonts`——四种 Hershey 字形，两库一致：**
+
+![fonts 示例：本项目 vs 原版](docs/images/compare_fonts.png)
 
 **`example_contour`——等值线图逐像素一致：**
 
 ![contour 示例：本项目 vs 原版](docs/images/compare_contour.png)
-
-**`example_histogram`——直方图与误差棒一致：**
-
-![histogram 示例：本项目 vs 原版](docs/images/compare_histogram.png)
 
 ## 相对原版的增强
 

@@ -26,21 +26,27 @@ See [docs/DESIGN.md](docs/DESIGN.md) (architecture and technical decisions) and 
 
 The plots below were produced by the **same example source code**, rendered
 once against this library and once against the original Fortran PGPLOT
-5.2.2, on the same `/png` device at the same size (1700 × 1360).
+5.2.2, on the same `/png` device at the same size (850 × 680).
 
-**`example_image` — the original drops image columns past its 1024-pixel
-row buffer; the rewrite delivers every pixel** (grimg2 sends long rows as
-protocol-compatible chunks instead of truncating them):
+**`example_showcase` — a high-detail composite: Mandelbrot escape-time
+map (311 × 233 smooth rainbow), 30 overlaid contour levels, the dashed
+escape orbit of a chaotic point and a colour wedge:**
 
-![image example: this project vs original](docs/images/compare_image.png)
+![showcase example: this project vs original](docs/images/compare_showcase.png)
+
+The same example rendered at 1700 × 1360 by this library alone — image
+rows wider than the original's 1024-pixel limit are chunked, nothing is
+dropped:
+
+![showcase at 1700 x 1360](docs/images/showcase_hd.png)
+
+**`example_fonts` — the four Hershey typefaces, identical in both:**
+
+![fonts example: this project vs original](docs/images/compare_fonts.png)
 
 **`example_contour` — visually identical contour map:**
 
 ![contour example: this project vs original](docs/images/compare_contour.png)
-
-**`example_histogram` — identical histogram with error bars:**
-
-![histogram example: this project vs original](docs/images/compare_histogram.png)
 
 ## What this rewrite adds over the original
 

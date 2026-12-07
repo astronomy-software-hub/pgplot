@@ -15,6 +15,7 @@ default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.
 | `example_contour` | `cpgcont` — contour lines of two 2-D Gaussians |
 | `example_image` | `cpgimag` + `cpgctab` + `cpgwedg` — image with rainbow colour table and colour bar |
 | `example_histogram` | `cpghist` + `cpgerrb` — histogram with Poisson error bars |
+| `example_showcase` | high-detail composite: Mandelbrot escape-time map (`cpgimag`, 225-step rainbow) + 30 `cpgcont` levels + escape-orbit polyline + `cpgwedg` |
 | `example_fonts` | `cpgscf` — the four built-in font styles and inline font escapes |
 | `example_window` | `cpgcurs` — interactive marker placement on `/sdl` |
 
