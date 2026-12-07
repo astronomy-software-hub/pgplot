@@ -51,8 +51,7 @@
 #include <png.h>
 
 #ifdef PN_HAVE_FREETYPE
-#include <ft2build.h>
-#include FT_FREETYPE_H
+#include "../text_ft.h"
 #endif
 
 #define PN_TRANS_OFF 1
@@ -227,166 +226,7 @@ static void pn_draw_line(pn_device *dev, int x1, int y1, int x2, int y2,
     }
 }
 
-#ifdef PN_HAVE_FREETYPE
-/* ---- native (outline) text: FreeType glyph rasterization ----
- * grtext sends opcode 31 once per plain-ASCII glyph when the
- * capability string advertises 'T' at position 12.  rbuf holds
- * (x, y, orient deg, cap height px, font 1..4, code, mode); mode 0
- * draws the glyph with the current color and returns the advance in
- * rbuf[0]; non-zero mode asks for metrics (advance, ascender,
- * descender).  Any failure reports nbuf = 0 and grtext falls back to
- * Hershey strokes for that glyph. */
 
-static FT_Library pn_ftlib;
-static FT_Face pn_ftface[5];
-static int pn_ftlib_state = -1;     /* -1 untried, 0 failed, 1 ready */
-static int pn_ftface_tried[5];
-static float pn_ftcap64[5];         /* measured cap height at 64 px */
-static int pn_ftsize_face = -1;
-static int pn_ftsize_px = -1;
-static char pn_ftpath[5][512];
-static int pn_ftpath_tried[5];
-
-static int pn_ft_ready(void)
-{
-    if (pn_ftlib_state < 0)
-        pn_ftlib_state = (FT_Init_FreeType(&pn_ftlib) == 0);
-    return pn_ftlib_state == 1;
-}
-
-static int pn_ft_file_exists(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    if (f == NULL) return 0;
-    fclose(f);
-    return 1;
-}
-
-/* Locate a font file for a PGPLOT font.  PGPLOT_PNG_TTF overrides
- * everything (one file serves all four fonts); otherwise fc-match,
- * then the common DejaVu install paths.  Mapping: 1 simplex roman ->
- * serif, 2 roman duplex -> serif bold, 3 italic -> serif italic,
- * 4 gothic english -> sans. */
-static const char *pn_ft_font_file(int fi)
-{
-    static const char *const fcquery[5] = {
-        NULL, "DejaVu Serif", "DejaVu Serif:bold",
-        "DejaVu Serif:italic", "DejaVu Sans"
-    };
-    static const char *const fallback[5][3] = {
-        { NULL, NULL, NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSerif.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSerif-Italic.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSans.ttf", NULL },
-    };
-    const char *env = getenv("PGPLOT_PNG_TTF");
-    int i;
-
-    if (fi < 1 || fi > 4)
-        return NULL;
-    if (pn_ftpath_tried[fi])
-        return pn_ftpath[fi][0] ? pn_ftpath[fi] : NULL;
-    pn_ftpath_tried[fi] = 1;
-
-    if (env && *env && pn_ft_file_exists(env)) {
-        snprintf(pn_ftpath[fi], sizeof pn_ftpath[fi], "%s", env);
-        return pn_ftpath[fi];
-    }
-    if (fcquery[fi] != NULL) {
-        char cmd[600];
-        FILE *p;
-        snprintf(cmd, sizeof cmd,
-                 "fc-match -f '%%{file}' '%s' 2>/dev/null", fcquery[fi]);
-        p = popen(cmd, "r");
-        if (p != NULL) {
-            if (fgets(pn_ftpath[fi], sizeof pn_ftpath[fi], p) != NULL) {
-                size_t l = strlen(pn_ftpath[fi]);
-                while (l > 0 && (pn_ftpath[fi][l - 1] == '\n' ||
-                                 pn_ftpath[fi][l - 1] == '\r'))
-                    pn_ftpath[fi][--l] = '\0';
-                if (l == 0 || !pn_ft_file_exists(pn_ftpath[fi]))
-                    pn_ftpath[fi][0] = '\0';
-            } else {
-                pn_ftpath[fi][0] = '\0';
-            }
-            pclose(p);
-        }
-        if (pn_ftpath[fi][0])
-            return pn_ftpath[fi];
-    }
-    for (i = 0; fallback[fi][i] != NULL; i++) {
-        if (pn_ft_file_exists(fallback[fi][i])) {
-            snprintf(pn_ftpath[fi], sizeof pn_ftpath[fi], "%s",
-                     fallback[fi][i]);
-            return pn_ftpath[fi];
-        }
-    }
-    return NULL;
-}
-
-static FT_Face pn_ft_face(int fi)
-{
-    const char *path;
-    if (fi < 1 || fi > 4 || !pn_ft_ready())
-        return NULL;
-    if (!pn_ftface_tried[fi]) {
-        pn_ftface_tried[fi] = 1;
-        path = pn_ft_font_file(fi);
-        if (path != NULL && FT_New_Face(pn_ftlib, path, 0,
-                                        &pn_ftface[fi]) == 0) {
-            /* Measure the cap height ('H') at 64 px for sizing. */
-            if (FT_Set_Pixel_Sizes(pn_ftface[fi], 0, 64) == 0 &&
-                FT_Load_Char(pn_ftface[fi], 'H', FT_LOAD_NO_BITMAP) == 0) {
-                pn_ftcap64[fi] =
-                    (float)pn_ftface[fi]->glyph->metrics.height / 64.0f;
-            }
-            pn_ftsize_face = -1;
-        } else {
-            pn_ftface[fi] = NULL;
-        }
-    }
-    return pn_ftface[fi];
-}
-
-static int pn_ft_set_size(FT_Face face, int fi, int px)
-{
-    if (pn_ftsize_face == fi && pn_ftsize_px == px)
-        return 0;
-    if (FT_Set_Pixel_Sizes(face, 0, (FT_UInt)px) != 0)
-        return -1;
-    pn_ftsize_face = fi;
-    pn_ftsize_px = px;
-    return 0;
-}
-
-static void pn_ft_blend(pn_device *dev, FT_GlyphSlot slot,
-                        int ox, int oy, const unsigned char *rgb)
-{
-    FT_Bitmap *bm = &slot->bitmap;
-    int r, c;
-
-    if (bm->pixel_mode != FT_PIXEL_MODE_GRAY || bm->buffer == NULL)
-        return;
-    for (r = 0; r < (int)bm->rows; r++) {
-        int y = oy - r;
-        const unsigned char *line;
-        if (y < 0 || y >= dev->rc.h)
-            continue;
-        line = bm->buffer + (size_t)r * (size_t)bm->pitch;
-        for (c = 0; c < (int)bm->width; c++) {
-            int x = ox + c;
-            if (x < 0 || x >= dev->rc.w || line[c] == 0)
-                continue;
-            pnr_blend_px(&dev->rc, x, y, rgb, line[c]);
-        }
-    }
-}
-#endif /* PN_HAVE_FREETYPE */
 
 static void pn_start_plot(pn_device *dev, int w, int h)
 {
@@ -790,54 +630,29 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 
     case 31: { /* Native text: draw one glyph, return its advance. */
 #ifdef PN_HAVE_FREETYPE
-        int fi = nintf_(rbuf[4]);
-        int code = nintf_(rbuf[5]);
-        FT_Face face;
-        int sizepx;
-        float cap64;
-
         dev = PN_DEV;
         *nbuf = 0;
-        if (!dev->aa || fi < 1 || fi > 4 || code < 32 || code > 126 ||
-            rbuf[3] <= 0.0f)
-            return;
-        face = pn_ft_face(fi);
-        if (face == NULL)
-            return;
-        cap64 = pn_ftcap64[fi] > 1.0f ? pn_ftcap64[fi] : 46.0f;
-        sizepx = (int)(rbuf[3] * 64.0f / cap64 + 0.5f);
-        if (sizepx < 4) sizepx = 4;
-        if (sizepx > 1024) sizepx = 1024;
-        if (pn_ft_set_size(face, fi, sizepx) != 0)
+        if (!dev->aa)
             return;
         if (rbuf[6] != 0.0f) {
-            /* Metrics query: identity transform. */
-            FT_Set_Transform(face, NULL, NULL);
-            if (FT_Load_Char(face, code, FT_LOAD_NO_BITMAP) != 0)
+            float adv, asc, desc;
+            if (!pgt_ft_glyph_metrics(nintf_(rbuf[4]), nintf_(rbuf[5]),
+                                      rbuf[3], &adv, &asc, &desc))
                 return;
-            rbuf[0] = (float)(face->glyph->advance.x / 64.0);
-            rbuf[1] = (float)(face->size->metrics.ascender / 64.0);
-            rbuf[2] = (float)(-face->size->metrics.descender / 64.0);
+            rbuf[0] = adv;
+            rbuf[1] = asc;
+            rbuf[2] = desc;
             *nbuf = 1;
             return;
         }
         {
-            FT_Matrix m;
-            double rad = rbuf[2] * (double)(3.14159265359 / 180.0);
-            m.xx = (FT_Fixed)(cos(rad) * 65536.0);
-            m.xy = (FT_Fixed)(-sin(rad) * 65536.0);
-            m.yx = (FT_Fixed)(sin(rad) * 65536.0);
-            m.yy = (FT_Fixed)(cos(rad) * 65536.0);
-            FT_Set_Transform(face, &m, NULL);
-            if (FT_Load_Char(face, code, FT_LOAD_RENDER) != 0)
+            float adv = pgt_ft_draw_glyph(&dev->rc, nintf_(rbuf[4]),
+                                          nintf_(rbuf[5]),
+                                          rbuf[0], rbuf[1], rbuf[2],
+                                          rbuf[3]);
+            if (adv <= 0.0f)
                 return;
-            pn_ft_blend(dev, face->glyph,
-                        (int)floorf(rbuf[0] + 0.5f) +
-                            face->glyph->bitmap_left,
-                        (int)floorf(rbuf[1] + 0.5f) +
-                            face->glyph->bitmap_top,
-                        pnr_ink(&dev->rc, dev->rc.cindex));
-            rbuf[0] = (float)(face->glyph->advance.x / 64.0);
+            rbuf[0] = adv;
             *nbuf = 1;
             return;
         }
