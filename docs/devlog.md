@@ -321,3 +321,9 @@
 - **`PGPLOT_SDL_REPLAY_SS=2..4`**：SDL 重放可选的超采样倍数（默认 1，速度优先）；重放缓冲区以 ss× 栅格化后用 pnr_output 的 Lanczos-3 降采样再上屏
 - **重放时机修复**：缩放事件若在绘制中途到达，重放的是半成品；在 end-picture（op14）与关闭进入保持前各补一次“窗口尺寸 != 画幅尺寸则重放”，确保最终画面完整；flush 中 EXPOSED 只 present、仅 SIZE_CHANGED/RESIZED 触发重放，避免绘制期间反复全量重放
 - **验证**：example_contour 在 1200×960→800×640 下 ss=2 重放完整（rec=909 事件）；example_showcase（rec=73874 事件，含图像行）在 900×720 下 ss=2 重放完整；`PGPLOT_IMAGE_FILTER=linear` 渲染正常；CTest 4/4
+
+## 2026-12-07 — 刷新 README 对比图（反映最新渲染质量）
+
+- **重渲染**：两库用同一示例源码、同一 /png 尺寸（850×680；fonts 为 681×409）重新出图；本项目一侧开启原生轮廓文字，展示当前默认渲染（解析抗锯齿 + γ 线性光混合 + 精确覆盖率）；原版保持不变
+- **更新图**：compare_showcase（原生文字 vs 笔画文字）、compare_fonts（四种字体样式对比，此前两库相同的旧描述已过时）、compare_contour（几何一致、文字不同）、compare_quality（文字对比 + 3× 线条放大）、showcase_hd（1700×1360，原生文字 + 2× 超采样）
+- **README**：中英文图注修正（不再声称字体两库一致）；质量小节说明原生文字为默认、含线性光混合

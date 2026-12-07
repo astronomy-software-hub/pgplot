@@ -40,18 +40,21 @@ dropped:
 
 ![showcase at 1700 x 1360](docs/images/showcase_hd.png)
 
-**`example_fonts` — the four Hershey typefaces, identical in both:**
+**`example_fonts` — the four font styles: native outline text (this
+project) vs the original's Hershey strokes:**
 
 ![fonts example: this project vs original](docs/images/compare_fonts.png)
 
-**`example_contour` — visually identical contour map:**
+**`example_contour` — identical contour geometry, with native outline
+text on this side:**
 
 ![contour example: this project vs original](docs/images/compare_contour.png)
 
-**Rendering quality, zoomed in.** With `PGPLOT_NATIVE_TEXT=1` text is set
-in real outline fonts, and all line work from the raster/window drivers
-goes through an analytic anti-aliasing engine — the original draws hard
-aliased pixels with stroke fonts:
+**Rendering quality, zoomed in.** Text is set in real outline fonts
+(native text is the default on capable drivers), and all line work from
+the raster/window drivers goes through an analytic anti-aliasing engine
+with linear-light compositing — the original draws hard aliased pixels
+with stroke fonts:
 
 ![rendering quality: native text and anti-aliasing](docs/images/compare_quality.png)
 
