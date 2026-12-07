@@ -48,6 +48,13 @@ dropped:
 
 ![contour example: this project vs original](docs/images/compare_contour.png)
 
+**Rendering quality, zoomed in.** With `PGPLOT_NATIVE_TEXT=1` text is set
+in real outline fonts, and all line work from the raster/window drivers
+goes through an analytic anti-aliasing engine — the original draws hard
+aliased pixels with stroke fonts:
+
+![rendering quality: native text and anti-aliasing](docs/images/compare_quality.png)
+
 ## What this rewrite adds over the original
 
 | | Original Fortran PGPLOT 5.2.2 | This project |

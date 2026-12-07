@@ -45,6 +45,11 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 
 ![contour 示例：本项目 vs 原版](docs/images/compare_contour.png)
 
+**放大看渲染质量。** 开启 `PGPLOT_NATIVE_TEXT=1` 后文字使用真正的轮廓字体，
+光栅/窗口驱动的所有线条经过解析抗锯齿引擎；原版则是硬像素锯齿 + 笔画字体：
+
+![渲染质量对比：原生文字与抗锯齿](docs/images/compare_quality.png)
+
 ## 相对原版的增强
 
 | | 原版 Fortran PGPLOT 5.2.2 | 本项目 |

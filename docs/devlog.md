@@ -271,3 +271,9 @@
 - **亮点**：image 对比直观展示 grimg2 分块修复的价值——原版在 1024 像素行缓冲处静默丢弃图像列（右侧 1/3 缺失），本项目完整渲染
 - **README**（中英）：新增"输出效果/Output"图集小节 + "相对原版的增强/What this rewrite adds" 10 项对照表（构建/依赖/PDF/窗口/轮廓文字/图像修复/测试/调试/文档）；Status 表 CTest 3/3 → 4/4
 - **提交**：本提交
+
+## 2026-12-07 — README 增加渲染质量对比图
+
+- **产出**：docs/images/compare_quality.png（1592×1460）——上半：example_fonts 同一 /vps 设备两库渲染，本项目开启 PGPLOT_NATIVE_TEXT=1 的原生轮廓字形 vs 原版 Hershey 笔画字形；下半：example_contour 同一 /png 设备 3 倍最近邻放大，展示光栅路径的解析抗锯齿线条 vs 原版硬像素锯齿
+- **README**（中英）：图集末尾增加“渲染质量 / Rendering quality”小节
+- **说明**：质量优势来自本重写的共享解析光栅引擎（raster_aa.h，PNG/SDL/XW）与可选原生文字；默认关闭原生文字时输出仍与原版逐字节一致
