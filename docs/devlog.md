@@ -289,3 +289,11 @@
 - **兼容性**：默认 ss=1 时内部缓冲即设备缓冲，PNG 非 AA 调色板路径完全不变；pgmatch（PS 路径）与 native 测试不受影响
 - **验证**：CTest 4/4；example_contour 与 example_showcase 在 ss=1/ss=2 下 3× 放大对比——等值线、文字边缘明显更平滑；γ 混合未改变图像区像素（op26 为直接覆盖）
 - **后续**：如需进一步接近 Agg，可把核心层 `nintf_` 的设备坐标取整彻底下移到驱动边界（目前线/填充已是浮点，图像行仍整数）
+
+## 2026-12-07 — 向 Agg 靠拢（二）：精确矩形覆盖率 + 超采样文本
+
+- **矩形填充**：`pnr_fill_rect` 改为**精确小数面积覆盖率**（像素与矩形的重叠面积），非整数边界不再被截断对齐像素网格；影响 pgeras/pgrect、文字背景框与图例框
+- **文本**：超采样模式下 FreeType 字形按 `ss×dpi` 尺寸、`FT_LOAD_NO_HINTING` 渲染，内部像素坐标直接混合，随 Lanczos-3 一起降采样；advance 除以 ss 保持度量一致（未超采样时保留原 hinting 位图路径）
+- **构建**：系统已装 FreeType，重新 configure 后探测成功（此前构建未启用）；PNG/SDL/XW 原生文字路径现可本地验证
+- **验证**：example_fonts 标题 3× 放大对比（hinted 位图 vs unhinted 超采样）边缘更均匀；example_showcase ss=2 标题居中、色条、图像正常；PNG/SDL/XW/PPM 四驱动冒烟；CTest 4/4
+- **备注**：SDL2 无保留模式，窗口缩放只能走后端 best 过滤而非真 Lanczos；图像行仍以整数设备坐标送入驱动（图像本身是像素网格）

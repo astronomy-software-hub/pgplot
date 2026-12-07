@@ -161,6 +161,30 @@ static void ft_blend(pnr_ctx *c, FT_GlyphSlot slot,
     }
 }
 
+/* Blend an internal-resolution glyph bitmap (supersampled text). */
+static void ft_blend_int(pnr_ctx *c, FT_GlyphSlot slot,
+                         int ox, int oy, const unsigned char *rgb)
+{
+    FT_Bitmap *bm = &slot->bitmap;
+    int r, col;
+
+    if (bm->pixel_mode != FT_PIXEL_MODE_GRAY || bm->buffer == NULL)
+        return;
+    for (r = 0; r < (int)bm->rows; r++) {
+        int y = oy - r;
+        const unsigned char *line;
+        if (y < 0 || y >= c->ih)
+            continue;
+        line = bm->buffer + (size_t)r * (size_t)bm->pitch;
+        for (col = 0; col < (int)bm->width; col++) {
+            int x = ox + col;
+            if (x < 0 || x >= c->iw || line[col] == 0)
+                continue;
+            pnr_blend_internal(c, x, y, rgb, line[col]);
+        }
+    }
+}
+
 int pgt_ft_glyph_metrics(int font, int code, float cap_height_px,
                          float *adv, float *asc, float *desc)
 {
@@ -199,7 +223,7 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
     FT_Matrix m;
     double rad;
     float cap64, adv;
-    int sizepx;
+    int sizepx, ss = pnr_ss(c);
 
     if (c == NULL || c->px == NULL || code < 32 || code > 126 ||
         cap_height_px <= 0.0f)
@@ -209,8 +233,16 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
         return 0.0f;
     cap64 = ftcap64[font] > 1.0f ? ftcap64[font] : 46.0f;
     sizepx = (int)(cap_height_px * 64.0f / cap64 + 0.5f);
+    if (ss > 1) {
+        /* Supersampled text: render the outline at the internal
+         * resolution without hinting (Agg-style), so the Lanczos
+         * downsample keeps clean, evenly-weighted stems instead of
+         * snapped bitmap pixels. */
+        sizepx *= ss;
+        if (sizepx > 4096) sizepx = 4096;
+    }
     if (sizepx < 4) sizepx = 4;
-    if (sizepx > 1024) sizepx = 1024;
+    if (sizepx > 4096) sizepx = 4096;
     if (ft_set_size(face, font, sizepx) != 0)
         return 0.0f;
     rad = orient_deg * (double)(3.14159265359 / 180.0);
@@ -219,12 +251,24 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
     m.yx = (FT_Fixed)(sin(rad) * 65536.0);
     m.yy = (FT_Fixed)(cos(rad) * 65536.0);
     FT_Set_Transform(face, &m, NULL);
-    if (FT_Load_Char(face, code, FT_LOAD_RENDER) != 0)
+    if (FT_Load_Char(face, code,
+                     ss > 1 ? (FT_LOAD_RENDER | FT_LOAD_NO_HINTING)
+                            : FT_LOAD_RENDER) != 0)
         return 0.0f;
-    ft_blend(c, face->glyph,
-             (int)floorf(x + 0.5f) + face->glyph->bitmap_left,
-             (int)floorf(y + 0.5f) + face->glyph->bitmap_top,
-             pnr_ink(c, c->cindex));
-    adv = (float)(face->glyph->advance.x / 64.0);
+    if (ss > 1) {
+        ft_blend_int(c, face->glyph,
+                     (int)floorf(x * (float)ss + 0.5f) +
+                         face->glyph->bitmap_left,
+                     (int)floorf(y * (float)ss + 0.5f) +
+                         face->glyph->bitmap_top,
+                     pnr_ink(c, c->cindex));
+        adv = (float)(face->glyph->advance.x / 64.0) / (float)ss;
+    } else {
+        ft_blend(c, face->glyph,
+                 (int)floorf(x + 0.5f) + face->glyph->bitmap_left,
+                 (int)floorf(y + 0.5f) + face->glyph->bitmap_top,
+                 pnr_ink(c, c->cindex));
+        adv = (float)(face->glyph->advance.x / 64.0);
+    }
     return adv > 0.0f ? adv : 0.0f;
 }

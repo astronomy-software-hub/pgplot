@@ -276,31 +276,54 @@ static inline void pnr_dot(pnr_ctx *c, float x, float y)
     pnr_stroke_h(c, x, y, x, y, halfw);
 }
 
-/* Exact rectangle fill (integer scanline rects stay crisp). */
+/* Rectangle fill with exact area coverage (Agg-style fractional
+ * edges): each pixel receives the overlap area of the rectangle with
+ * that pixel, so non-integer edges are anti-aliased instead of being
+ * snapped to the pixel grid. */
 static inline void pnr_fill_rect(pnr_ctx *c, float fx1, float fy1,
                                  float fx2, float fy2)
 {
     int ss = pnr_ss(c);
-    int x1 = (int)(fx1 * (float)ss), y1 = (int)(fy1 * (float)ss);
-    int x2 = (int)(fx2 * (float)ss), y2 = (int)(fy2 * (float)ss);
+    float x1 = fx1 * (float)ss, y1 = fy1 * (float)ss;
+    float x2 = fx2 * (float)ss, y2 = fy2 * (float)ss;
+    float t;
     const unsigned char *rgb;
-    int erase, x, y, t;
+    int erase, x, y, xa, xb, ya, yb;
 
     if (c->px == NULL)
         return;
     if (x2 < x1) { t = x1; x1 = x2; x2 = t; }
     if (y2 < y1) { t = y1; y1 = y2; y2 = t; }
-    if (x1 < 0) x1 = 0;
-    if (y1 < 0) y1 = 0;
-    if (x2 > c->iw - 1) x2 = c->iw - 1;
-    if (y2 > c->ih - 1) y2 = c->ih - 1;
-    if (x1 > x2 || y1 > y2)
+    xa = (int)floorf(x1);
+    xb = (int)ceilf(x2);
+    ya = (int)floorf(y1);
+    yb = (int)ceilf(y2);
+    if (xa < 0) xa = 0;
+    if (ya < 0) ya = 0;
+    if (xb > c->iw) xb = c->iw;
+    if (yb > c->ih) yb = c->ih;
+    if (xa >= xb || ya >= yb)
         return;
     rgb = pnr_ink(c, c->cindex);
     erase = (c->trans && c->cindex == 0);
-    for (y = y1; y <= y2; y++)
-        for (x = x1; x <= x2; x++)
-            pnr_blend_internal(c, x, y, erase ? NULL : rgb, 255);
+    for (y = ya; y < yb; y++) {
+        float oy = (y + 1.0f < y2 ? y + 1.0f : y2) -
+                   (y > y1 ? (float)y : y1);
+        if (oy <= 0.0f)
+            continue;
+        if (oy > 1.0f) oy = 1.0f;
+        for (x = xa; x < xb; x++) {
+            float ox = (x + 1.0f < x2 ? x + 1.0f : x2) -
+                       (x > x1 ? (float)x : x1);
+            int cov;
+            if (ox <= 0.0f)
+                continue;
+            if (ox > 1.0f) ox = 1.0f;
+            cov = (int)(ox * oy * 255.0f + 0.5f);
+            if (cov > 0)
+                pnr_blend_internal(c, x, y, erase ? NULL : rgb, cov);
+        }
+    }
 }
 
 /* Overwrite one device pixel (image rows): opaque color, or
