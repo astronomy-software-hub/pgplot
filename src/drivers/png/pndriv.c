@@ -42,6 +42,7 @@
 #include "pgprot.h"
 #include "pgstr.h"
 #include "pgplot/driver.h"
+#include "../raster_aa.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,16 +83,13 @@ static const pn_color_comp pn_base_colors[] = {
 typedef struct pn_device {
     int w, h;
     long npix;
-    int trans, error;
+    int error;
     int aa;                 /* 1 = analytic RGBA engine, 0 = legacy */
     int lw_units;           /* PGPLOT line width (units of 0.005 in) */
-    float lw_px;            /* current line width in device pixels */
-    unsigned char *rgba;    /* premultiplied RGBA, aa mode */
+    pnr_ctx rc;             /* premultiplied RGBA buffer + palette */
     pn_color_idx *pixmap;   /* color indices, legacy mode */
     int npages;
     char *filename;
-    pn_color_comp ctable[PN_NCOLORS * 3];
-    pn_color_idx cindex;
     int devnum;
     int pn_npts;            /* polygon fill: vertices expected/received */
     int pn_ptgot;           /* polygon fill: vertices received so far */
@@ -156,152 +154,22 @@ static void pn_env_size(int *w, int *h)
 static void pn_set_crep(pn_device *dev, int idx, pn_color_comp r,
                         pn_color_comp g, pn_color_comp b)
 {
-    dev->ctable[idx * 3 + 0] = r;
-    dev->ctable[idx * 3 + 1] = g;
-    dev->ctable[idx * 3 + 2] = b;
+    if (idx < 0 || idx >= PN_NCOLORS)
+        return;
+    dev->rc.ctable[idx * 3 + 0] = r;
+    dev->rc.ctable[idx * 3 + 1] = g;
+    dev->rc.ctable[idx * 3 + 2] = b;
 }
 
 static void pn_get_crep(pn_device *dev, int idx, pn_color_comp *r,
                         pn_color_comp *g, pn_color_comp *b)
 {
-    *r = dev->ctable[idx * 3 + 0];
-    *g = dev->ctable[idx * 3 + 1];
-    *b = dev->ctable[idx * 3 + 2];
+    *r = dev->rc.ctable[idx * 3 + 0];
+    *g = dev->rc.ctable[idx * 3 + 1];
+    *b = dev->rc.ctable[idx * 3 + 2];
 }
 
 static void pn_swap(int *a, int *b) { int t = *a; *a = *b; *b = t; }
-
-static float pn_dpi(const pn_device *dev)
-{
-    return PN_BASE_DPI * (float)dev->w / (float)PN_BASE_WIDTH;
-}
-
-static void pn_update_lw(pn_device *dev)
-{
-    int units = dev->lw_units > 0 ? dev->lw_units : 1;
-    dev->lw_px = 0.005f * pn_dpi(dev) * (float)units;
-}
-
-/* ---- analytic-coverage engine ---- */
-
-/* src-over blend of fully opaque ink with the given coverage; rgb ==
- * NULL erases (index 0 on /TPNG: premultiplied fade to transparent). */
-static void pn_blend(pn_device *dev, int x, int y,
-                     const pn_color_comp *rgb, int cov)
-{
-    unsigned char *p = &dev->rgba[(y * dev->w + x) * 4];
-    int ia = 255 - cov;
-
-    if (rgb == NULL) {
-        p[0] = (unsigned char)((p[0] * ia + 127) / 255);
-        p[1] = (unsigned char)((p[1] * ia + 127) / 255);
-        p[2] = (unsigned char)((p[2] * ia + 127) / 255);
-        p[3] = (unsigned char)((p[3] * ia + 127) / 255);
-        return;
-    }
-    p[0] = (unsigned char)((rgb[0] * cov + p[0] * ia + 127) / 255);
-    p[1] = (unsigned char)((rgb[1] * cov + p[1] * ia + 127) / 255);
-    p[2] = (unsigned char)((rgb[2] * cov + p[2] * ia + 127) / 255);
-    p[3] = (unsigned char)((255 * cov + p[3] * ia + 127) / 255);
-}
-
-/* Rasterize a stroke as the band swept by a pen of the given
- * half-width along the segment: per-pixel coverage is the distance to
- * the segment ramped over one pixel (clamp(halfw + 0.5 - d, 0, 1)),
- * which yields sub-pixel-accurate, 256-level anti-aliasing.  A
- * zero-length segment becomes a round dot. */
-static void pn_stroke(pn_device *dev, float x0, float y0,
-                      float x1, float y1, float halfw, pn_color_idx idx)
-{
-    const pn_color_comp *rgb;
-    float minx, miny, maxx, maxy, dx, dy, lensq;
-    int xa, xb, ya, yb, px, py;
-
-    if (dev->error || halfw <= 0.0f)
-        return;
-    rgb = (dev->trans && idx == 0) ? NULL : &dev->ctable[idx * 3];
-
-    minx = (x0 < x1 ? x0 : x1) - halfw - 1.0f;
-    maxx = (x0 < x1 ? x1 : x0) + halfw + 1.0f;
-    miny = (y0 < y1 ? y0 : y1) - halfw - 1.0f;
-    maxy = (y0 < y1 ? y1 : y0) + halfw + 1.0f;
-    xa = (int)floorf(minx);
-    xb = (int)ceilf(maxx);
-    ya = (int)floorf(miny);
-    yb = (int)ceilf(maxy);
-    if (xa < 0) xa = 0;
-    if (ya < 0) ya = 0;
-    if (xb > dev->w - 1) xb = dev->w - 1;
-    if (yb > dev->h - 1) yb = dev->h - 1;
-
-    dx = x1 - x0;
-    dy = y1 - y0;
-    lensq = dx * dx + dy * dy;
-    for (py = ya; py <= yb; py++) {
-        float cy = py + 0.5f;
-        for (px = xa; px <= xb; px++) {
-            float cx = px + 0.5f;
-            float t = lensq > 0.0f
-                ? ((cx - x0) * dx + (cy - y0) * dy) / lensq : 0.0f;
-            float ddx, ddy, d, cov;
-            if (t < 0.0f) t = 0.0f;
-            if (t > 1.0f) t = 1.0f;
-            ddx = cx - (x0 + t * dx);
-            ddy = cy - (y0 + t * dy);
-            d = sqrtf(ddx * ddx + ddy * ddy);
-            cov = halfw + 0.5f - d;
-            if (cov <= 0.0f)
-                continue;
-            if (cov > 1.0f)
-                cov = 1.0f;
-            pn_blend(dev, px, py, rgb, (int)(cov * 255.0f + 0.5f));
-        }
-    }
-}
-
-/* Exact-coverage rectangle fill (integer-aligned scanline rects from
- * the polygon pipeline are rendered crisply). */
-static void pn_fill_rect_aa(pn_device *dev, int x1, int y1,
-                            int x2, int y2, pn_color_idx idx)
-{
-    const pn_color_comp *rgb;
-    int erase, x, y;
-
-    if (dev->error) return;
-    if (x2 < x1 && y2 < y1) { pn_swap(&x1, &x2); pn_swap(&y1, &y2); }
-    else if (y2 < y1) pn_swap(&y1, &y2);
-    else if (x2 < x1) pn_swap(&x1, &x2);
-    if (x1 < 0) x1 = 0;
-    if (x2 >= dev->w) x2 = dev->w - 1;
-    if (y1 < 0) y1 = 0;
-    if (y2 >= dev->h) y2 = dev->h - 1;
-    if (x1 > x2 || y1 > y2)
-        return;
-
-    erase = (dev->trans && idx == 0);
-    rgb = &dev->ctable[idx * 3];
-    for (y = y1; y <= y2; y++)
-        for (x = x1; x <= x2; x++)
-            pn_blend(dev, x, y, erase ? NULL : rgb, 255);
-}
-
-/* Overwrite one pixel (image rows): opaque color, or transparent for
- * index 0 on /TPNG. */
-static void pn_put_pixel_aa(pn_device *dev, int x, int y, pn_color_idx idx)
-{
-    unsigned char *p;
-    if (x < 0 || x >= dev->w || y < 0 || y >= dev->h)
-        return;
-    p = &dev->rgba[(y * dev->w + x) * 4];
-    if (dev->trans && idx == 0) {
-        p[0] = p[1] = p[2] = p[3] = 0;
-        return;
-    }
-    p[0] = dev->ctable[idx * 3 + 0];
-    p[1] = dev->ctable[idx * 3 + 1];
-    p[2] = dev->ctable[idx * 3 + 2];
-    p[3] = 255;
-}
 
 /* ---- legacy indexed renderer (PGPLOT_PNG_AA=0/1) ---- */
 
@@ -507,116 +375,18 @@ static void pn_ft_blend(pn_device *dev, FT_GlyphSlot slot,
     for (r = 0; r < (int)bm->rows; r++) {
         int y = oy - r;
         const unsigned char *line;
-        if (y < 0 || y >= dev->h)
+        if (y < 0 || y >= dev->rc.h)
             continue;
         line = bm->buffer + (size_t)r * (size_t)bm->pitch;
         for (c = 0; c < (int)bm->width; c++) {
             int x = ox + c;
-            if (x < 0 || x >= dev->w || line[c] == 0)
+            if (x < 0 || x >= dev->rc.w || line[c] == 0)
                 continue;
-            pn_blend(dev, x, y, rgb, line[c]);
+            pnr_blend_px(&dev->rc, x, y, rgb, line[c]);
         }
     }
 }
 #endif /* PN_HAVE_FREETYPE */
-
-/* Filled polygon with analytic horizontal coverage and 8-level
- * vertical supersampling: per pixel row the crossings are evaluated at
- * 8 sub-scanlines (float precision), each pixel's coverage is the mean
- * of the exact inside-span overlap along x.  Even-odd rule via sorted
- * crossing pairs, matching GRFA's software scan. */
-#define PN_FILL_SUB 8
-static void pn_fill_polygon_aa(pn_device *dev, int n,
-                               const float *px, const float *py,
-                               pn_color_idx idx)
-{
-    const pn_color_comp *rgb;
-    float *xs;
-    float minx, maxx, miny, maxy;
-    int erase, row, i, k, xa, xb, ya, yb;
-
-    if (dev->error || n < 3)
-        return;
-    xs = malloc(sizeof(float) * (size_t)n);
-    if (!xs)
-        return;
-    erase = (dev->trans && idx == 0);
-    rgb = erase ? NULL : &dev->ctable[idx * 3];
-
-    minx = maxx = px[0];
-    miny = maxy = py[0];
-    for (i = 1; i < n; i++) {
-        if (px[i] < minx) minx = px[i];
-        if (px[i] > maxx) maxx = px[i];
-        if (py[i] < miny) miny = py[i];
-        if (py[i] > maxy) maxy = py[i];
-    }
-    xa = (int)floorf(minx) - 1;
-    xb = (int)ceilf(maxx) + 1;
-    ya = (int)floorf(miny) - 1;
-    yb = (int)ceilf(maxy) + 1;
-    if (xa < 0) xa = 0;
-    if (ya < 0) ya = 0;
-    if (xb > dev->w - 1) xb = dev->w - 1;
-    if (yb > dev->h - 1) yb = dev->h - 1;
-
-    /* Per-row accumulation with a small coverage accumulator. */
-    {
-        int *acc = calloc(sizeof(int), (size_t)(xb - xa + 1));
-        if (!acc) {
-            free(xs);
-            return;
-        }
-        for (row = ya; row <= yb; row++) {
-            int sub, xx;
-            memset(acc, 0, (size_t)(xb - xa + 1));
-            for (sub = 0; sub < PN_FILL_SUB; sub++) {
-                float ys = row + (sub + 0.5f) / (float)PN_FILL_SUB;
-                int nc = 0;
-                for (i = 0; i < n; i++) {
-                    int j = (i + 1) % n;
-                    float y0 = py[i], y1 = py[j];
-                    if ((y0 <= ys && ys < y1) || (y1 <= ys && ys < y0)) {
-                        float t = (ys - y0) / (y1 - y0);
-                        xs[nc++] = px[i] + t * (px[j] - px[i]);
-                        if (nc > n)
-                            break;
-                    }
-                }
-                /* sort crossings (insertion sort; polygons are small) */
-                for (i = 1; i < nc; i++) {
-                    float v = xs[i];
-                    for (k = i - 1; k >= 0 && xs[k] > v; k--)
-                        xs[k + 1] = xs[k];
-                    xs[k + 1] = v;
-                }
-                for (i = 0; i + 1 < nc; i += 2) {
-                    float a = xs[i], b = xs[i + 1];
-                    int c0, c1;
-                    if (b < (float)xa || a > (float)(xb + 1))
-                        continue;
-                    c0 = a > (float)xa ? (int)floorf(a) : xa;
-                    c1 = b < (float)(xb + 1) ? (int)ceilf(b) : xb + 1;
-                    for (xx = c0; xx < c1; xx++) {
-                        float lo = a > (float)xx ? a : (float)xx;
-                        float hi = b < (float)(xx + 1) ? b : (float)(xx + 1);
-                        float ov = hi - lo;
-                        if (ov > 0.0f)
-                            acc[xx - xa] +=
-                                (int)(ov * 255.0f / PN_FILL_SUB + 0.5f);
-                    }
-                }
-            }
-            for (xx = xa; xx <= xb; xx++) {
-                int cv = acc[xx - xa];
-                if (cv > 0)
-                    pn_blend(dev, xx, row, rgb, cv > 255 ? 255 : cv);
-            }
-        }
-        free(acc);
-    }
-    free(xs);
-}
 
 static void pn_start_plot(pn_device *dev, int w, int h)
 {
@@ -624,36 +394,15 @@ static void pn_start_plot(pn_device *dev, int w, int h)
     dev->h = h;
     dev->npix = dev->w * dev->h;
     if (dev->aa) {
-        unsigned char *row;
-        int rowbytes = dev->w * 4;
-        int x, y;
-        dev->rgba = malloc((size_t)dev->npix * 4);
-        if (!dev->rgba) {
+        /* Engine clears to color 0 / transparent; dpi drives the pen
+         * width in pnr_set_lw_units. */
+        dev->rc.dpi = PN_BASE_DPI * ((float)w / (float)PN_BASE_WIDTH);
+        if (!pnr_set_size(&dev->rc, w, h)) {
             fprintf(stderr, "%s: out of memory\n", pn_ident());
             dev->error = 1;
             return;
         }
-        /* Background: opaque color 0, or fully transparent (/TPNG). */
-        if (dev->trans) {
-            memset(dev->rgba, 0, (size_t)dev->npix * 4);
-        } else {
-            row = malloc((size_t)rowbytes);
-            if (!row) {
-                fprintf(stderr, "%s: out of memory\n", pn_ident());
-                dev->error = 1;
-                return;
-            }
-            for (x = 0; x < dev->w; x++) {
-                row[x * 4 + 0] = dev->ctable[0];
-                row[x * 4 + 1] = dev->ctable[1];
-                row[x * 4 + 2] = dev->ctable[2];
-                row[x * 4 + 3] = 255;
-            }
-            for (y = 0; y < dev->h; y++)
-                memcpy(dev->rgba + (size_t)y * rowbytes, row,
-                       (size_t)rowbytes);
-            free(row);
-        }
+        pnr_set_lw_units(&dev->rc, dev->lw_units);
     } else {
         dev->pixmap = malloc(dev->npix);
         if (!dev->pixmap) {
@@ -663,7 +412,6 @@ static void pn_start_plot(pn_device *dev, int w, int h)
         }
         pn_fill_rect(dev, 0, 0, dev->w - 1, dev->h - 1, 0);
     }
-    pn_update_lw(dev);
     dev->npages++;
 }
 
@@ -673,9 +421,8 @@ static void pn_end_plot(pn_device *dev)
 {
     if (dev->error) return;
     pn_write_file(dev);
-    free(dev->rgba);
+    pnr_free(&dev->rc);
     free(dev->pixmap);
-    dev->rgba = NULL;
     dev->pixmap = NULL;
 }
 
@@ -736,7 +483,7 @@ static void pn_write_file(pn_device *dev)
                      PNG_COLOR_TYPE_PALETTE, PNG_INTERLACE_NONE,
                      PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
         png_set_PLTE(png_ptr, info_ptr, colors, PN_NCOLORS);
-        if (dev->trans) {
+        if (dev->rc.trans) {
             png_byte bg_idx = 0;
             png_set_tRNS(png_ptr, info_ptr, &bg_idx, 1, NULL);
         }
@@ -754,15 +501,15 @@ static void pn_write_file(pn_device *dev)
             return;
         }
         png_set_IHDR(png_ptr, info_ptr, dev->w, dev->h, 8,
-                     dev->trans ? PNG_COLOR_TYPE_RGBA : PNG_COLOR_TYPE_RGB,
+                     dev->rc.trans ? PNG_COLOR_TYPE_RGBA : PNG_COLOR_TYPE_RGB,
                      PNG_INTERLACE_NONE,
                      PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
         png_write_info(png_ptr, info_ptr);
         for (y = dev->h - 1; y >= 0; y--) {
-            const unsigned char *src = &dev->rgba[(size_t)y * dev->w * 4];
+            const unsigned char *src = &dev->rc.px[(size_t)y * dev->w * 4];
             unsigned char *p = row;
             for (x = 0; x < dev->w; x++) {
-                if (dev->trans) {
+                if (dev->rc.trans) {
                     /* PNG stores straight (non-premultiplied) alpha. */
                     unsigned a = src[3];
                     if (a == 0) {
@@ -888,16 +635,18 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         memcpy(dev->filename, chr, (size_t)*lchr);
         dev->filename[*lchr] = '\0';
         pn_active = devnum;
-        memcpy(dev->ctable, pn_default_ctable, 3 * PN_NCOLORS);
+        memcpy(dev->rc.ctable, pn_default_ctable, 3 * PN_NCOLORS);
         dev->devnum = devnum;
         dev->npages = 0;
         dev->error = 0;
-        dev->rgba = NULL;
+        dev->rc.px = NULL;
         dev->pixmap = NULL;
-        dev->trans = (*mode & PN_TRANS_ON) ? 1 : 0;
+        dev->rc.trans = (*mode & PN_TRANS_ON) ? 1 : 0;
+        dev->rc.cindex = 0;
+        dev->rc.dpi = PN_BASE_DPI;
         dev->aa = pn_default_aa;
         dev->lw_units = 1;
-        dev->lw_px = 0.005f * PN_BASE_DPI;
+        dev->rc.lw_px = 0.005f * PN_BASE_DPI;
         dev->pn_npts = 0;
         dev->pn_ptgot = 0;
         dev->pn_vx = NULL;
@@ -928,26 +677,20 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 12: /* Draw line */
         dev = PN_DEV;
         if (dev->aa)
-            pn_stroke(dev, rbuf[0] + 0.5f, rbuf[1] + 0.5f,
-                      rbuf[2] + 0.5f, rbuf[3] + 0.5f,
-                      dev->lw_px * 0.5f, dev->cindex);
+            pnr_stroke(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
         else
             pn_draw_line(dev, (int)rbuf[0], (int)rbuf[1],
-                         (int)rbuf[2], (int)rbuf[3], dev->cindex);
+                         (int)rbuf[2], (int)rbuf[3],
+                         (pn_color_idx)dev->rc.cindex);
         return;
 
     case 13: { /* Draw dot */
-        float halfw;
         dev = PN_DEV;
-        if (!dev->error && dev->aa) {
-            halfw = dev->lw_px * 0.5f;
-            if (halfw < 0.5f)
-                halfw = 0.5f;
-            pn_stroke(dev, rbuf[0] + 0.5f, rbuf[1] + 0.5f,
-                      rbuf[0] + 0.5f, rbuf[1] + 0.5f, halfw, dev->cindex);
-        } else if (!dev->error) {
-            pn_set_pixel(dev, (int)rbuf[0], (int)rbuf[1], dev->cindex);
-        }
+        if (!dev->error && dev->aa)
+            pnr_dot(&dev->rc, rbuf[0], rbuf[1]);
+        else if (!dev->error)
+            pn_set_pixel(dev, (int)rbuf[0], (int)rbuf[1],
+                         (pn_color_idx)dev->rc.cindex);
         return;
     }
 
@@ -956,7 +699,7 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 15: /* Set color index */
-        PN_DEV->cindex = (pn_color_idx)rbuf[0];
+        pnr_set_index(&PN_DEV->rc, (int)rbuf[0]);
         return;
 
     case 16: /* Flush */
@@ -986,12 +729,12 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             dev->pn_npts = nv;
             return;
         }
-        dev->pn_vx[dev->pn_ptgot] = rbuf[0] + 0.5f;
-        dev->pn_vy[dev->pn_ptgot] = rbuf[1] + 0.5f;
+        dev->pn_vx[dev->pn_ptgot] = rbuf[0];
+        dev->pn_vy[dev->pn_ptgot] = rbuf[1];
         dev->pn_ptgot++;
         if (dev->pn_ptgot >= dev->pn_npts) {
-            pn_fill_polygon_aa(dev, dev->pn_npts,
-                               dev->pn_vx, dev->pn_vy, dev->cindex);
+            pnr_fill_polygon(&dev->rc, dev->pn_npts,
+                             dev->pn_vx, dev->pn_vy);
             dev->pn_npts = 0;
             dev->pn_ptgot = 0;
         }
@@ -999,10 +742,7 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     }
 
     case 21: /* Set color representation */
-        pn_set_crep(PN_DEV, (int)rbuf[0],
-                    (pn_color_comp)(rbuf[1] * 255.0f),
-                    (pn_color_comp)(rbuf[2] * 255.0f),
-                    (pn_color_comp)(rbuf[3] * 255.0f));
+        pnr_set_crep(&PN_DEV->rc, (int)rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
         return;
 
     case 22: /* Set line width (native; capability 'T') */
@@ -1012,19 +752,18 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             if (units < 1)
                 units = 1;
             dev->lw_units = units;
-            if (dev->w > 0)
-                pn_update_lw(dev);
+            pnr_set_lw_units(&dev->rc, units);
         }
         return;
 
     case 24: /* Rectangle fill */
         dev = PN_DEV;
         if (dev->aa)
-            pn_fill_rect_aa(dev, (int)rbuf[0], (int)rbuf[1],
-                            (int)rbuf[2], (int)rbuf[3], dev->cindex);
+            pnr_fill_rect(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
         else
             pn_fill_rect(dev, (int)rbuf[0], (int)rbuf[1],
-                         (int)rbuf[2], (int)rbuf[3], dev->cindex);
+                         (int)rbuf[2], (int)rbuf[3],
+                         (pn_color_idx)dev->rc.cindex);
         return;
 
     case 26: { /* Line of pixels */
@@ -1032,7 +771,7 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         dev = PN_DEV;
         for (i = 0; i < *nbuf - 2; i++) {
             if (dev->aa)
-                pn_put_pixel_aa(dev, x + i, y, (pn_color_idx)rbuf[i + 2]);
+                pnr_put_pixel(&dev->rc, x + i, y, (int)rbuf[i + 2]);
             else
                 pn_set_pixel(dev, x + i, y, (pn_color_idx)rbuf[i + 2]);
         }
@@ -1097,9 +836,7 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                             face->glyph->bitmap_left,
                         (int)floorf(rbuf[1] + 0.5f) +
                             face->glyph->bitmap_top,
-                        (dev->trans && dev->cindex == 0)
-                            ? NULL
-                            : &dev->ctable[dev->cindex * 3]);
+                        pnr_ink(&dev->rc, dev->rc.cindex));
             rbuf[0] = (float)(face->glyph->advance.x / 64.0);
             *nbuf = 1;
             return;
