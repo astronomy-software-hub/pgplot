@@ -1,37 +1,46 @@
-/* xwdriv.c -- PGPLOT X11 (XWINDOW / XSERVE) driver for the C11
- * rewrite.
+/* xwdriv.c -- PGPLOT X11 window driver (/XWINDOW, /XSERVE).
  *
- * Compatible with the original /XWINDOW device type: Xlib only,
- * backing pixmap, per-device window, cursor/band support, area scroll.
- * Unlike the original it does NOT launch or talk to pgxwin_server;
- * /XSERVE is accepted as an alias and behaves like /XWINDOW for the
- * lifetime of the process (the window is held open on close until the
- * user dismisses it, PGPLOT_XW_HOLD=0 to skip).
+ * Rendering through the shared analytic-coverage engine
+ * (raster_aa.h): the plot lives in a client-side premultiplied RGBA
+ * buffer that is pushed to the window as a ZPixmap XImage (repainted
+ * from the buffer on Expose).  This replaces the server-side Pixmap
+ * and XDraw* calls, bringing anti-aliased strokes, polygon fill,
+ * native thick lines and (when built with FreeType) outline text to
+ * the window.
  *
- * Device names (opcode 1): the same strings as the original driver so
- * that type-name matching is identical.
+ * Capabilities include cursor with rubber band, area scroll, image
+ * rows.  The window is mapped only after its first frame is pushed,
+ * so the window manager never latches an empty frame.
+ *
+ * Default window 1200x960 at 120 dpi (the plot's physical width stays
+ * 10 inches; PGPLOT_XW_WIDTH/HEIGHT override).  PGPLOT_XW_HOLD=0
+ * skips the linger-on-close wait (default: wait for the user).
  */
-#include "pgplot/pgplot_config.h"
-
-#if PGPLOT_WITH_X11
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/keysym.h>
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/keysym.h>
-
+#include "pgplot/pgplot_config.h"
 #include "pgprot.h"
 #include "pgstr.h"
+#include "../raster_aa.h"
+#ifdef PN_HAVE_FREETYPE
+#include "../text_ft.h"
+#endif
+
+#if PGPLOT_WITH_X11
 
 #define XW_MAXDEV 8
 #define XW_NCOLORS 256
-#define XW_DEF_WIDTH 867
-#define XW_DEF_ASPECT (8.5 / 11.0)
-#define XW_DEF_HEIGHT ((int)(XW_DEF_WIDTH * XW_DEF_ASPECT))
+#define XW_DEF_WIDTH 1200
+#define XW_DEF_HEIGHT 960
+#define XW_BASE_WIDTH 1200
+#define XW_BASE_DPI 120.0f
 
 static const char *xw_name = "XWINDOW (X window window@node:display.screen/xw)";
 static const char *xw_name_serve =
@@ -41,96 +50,21 @@ typedef struct xw_dev {
     Display *display;
     int screen;
     Window window;
-    Pixmap pixmap;
-    GC gc;          /* normal drawing */
-    GC gc_band;     /* XOR rubber band */
-    XFontStruct *font;
-    int w, h;           /* window size */
-    int xmargin, ymargin;
-    float xpix_per_inch, ypix_per_inch;
+    GC gc_band;         /* XOR rubber band */
+    XImage *img;        /* ZPixmap conversion of the engine buffer */
+    int w, h;
     int bad_device;
     int open;
-    int cindex;
-    unsigned char rgb[XW_NCOLORS][3];   /* colour representations */
-    unsigned long xpix[XW_NCOLORS];     /* allocated X pixels */
-    unsigned char xvalid[XW_NCOLORS];
-    float lw;
-    /* polygon fill accumulation */
-    int poly_left;
-    XPoint *poly_pts;
-    int poly_n, poly_cap;
-    /* page state */
+    pnr_ctx rc;         /* premultiplied RGBA buffer (raster_aa) */
     int npages;
+    int fnpts, fptgot;  /* polygon fill state (opcode 20) */
+    float fvx[256], fvy[256];
 } xw_dev;
 
 static xw_dev *xw_devs[XW_MAXDEV];
 static int xw_active = -1;
 static int xw_first = 1;
 static int xw_hold = -1;
-
-static void xw_init(void)
-{
-    if (!xw_first)
-        return;
-    xw_first = 0;
-    memset(xw_devs, 0, sizeof(xw_devs));
-}
-
-/* default palette per device (screen convention: white on black) */
-static void xw_default_palette(xw_dev *dev)
-{
-    static const unsigned char base[16][3] = {
-        {   0,   0,   0 }, { 255, 255, 255 }, { 255,   0,   0 },
-        {   0, 255,   0 }, {   0,   0, 255 }, {   0, 255, 255 },
-        { 255,   0, 255 }, { 255, 255,   0 }, { 255, 128,   0 },
-        { 128, 255,   0 }, {   0, 255, 128 }, {   0, 128, 255 },
-        { 128,   0, 255 }, { 255,   0, 128 }, {  85,  85,  85 },
-        { 170, 170, 170 }
-    };
-    int i;
-    for (i = 0; i < 16; i++) {
-        dev->rgb[i][0] = base[i][0];
-        dev->rgb[i][1] = base[i][1];
-        dev->rgb[i][2] = base[i][2];
-        dev->xvalid[i] = 0;
-    }
-    for (i = 16; i < XW_NCOLORS; i++) {
-        unsigned char v = (unsigned char)((i - 16) * 255 /
-                                          (XW_NCOLORS - 17));
-        dev->rgb[i][0] = v;
-        dev->rgb[i][1] = v;
-        dev->rgb[i][2] = v;
-        dev->xvalid[i] = 0;
-    }
-    dev->cindex = 1;
-}
-
-static unsigned long xw_xpixel(xw_dev *dev, int ci)
-{
-    XColor c;
-    if (ci < 0 || ci >= XW_NCOLORS)
-        ci = 0;
-    if (dev->xvalid[ci])
-        return dev->xpix[ci];
-    c.red = (unsigned short)(dev->rgb[ci][0] * 257);
-    c.green = (unsigned short)(dev->rgb[ci][1] * 257);
-    c.blue = (unsigned short)(dev->rgb[ci][2] * 257);
-    c.flags = DoRed | DoGreen | DoBlue;
-    if (XAllocColor(dev->display, DefaultColormap(dev->display, dev->screen),
-                    &c)) {
-        dev->xpix[ci] = c.pixel;
-    } else {
-        /* fall back to the closest already-allocated colour (or black) */
-        dev->xpix[ci] = BlackPixel(dev->display, dev->screen);
-    }
-    dev->xvalid[ci] = 1;
-    return dev->xpix[ci];
-}
-
-static void xw_set_fg(xw_dev *dev, GC gc, int ci)
-{
-    XSetForeground(dev->display, gc, xw_xpixel(dev, ci));
-}
 
 static xw_dev *xw_cur(void)
 {
@@ -139,13 +73,84 @@ static xw_dev *xw_cur(void)
     return xw_devs[xw_active];
 }
 
-/* Copy the backing pixmap to the window. */
+static void xw_init(void)
+{
+    int i;
+    if (!xw_first)
+        return;
+    xw_first = 0;
+    for (i = 0; i < XW_MAXDEV; i++)
+        xw_devs[i] = NULL;
+}
+
+/* Push the engine buffer to the window as a ZPixmap XImage.  The
+ * image keeps its own packed data (bytes B,G,R,pad for LSB-first
+ * TrueColor); rebuilt whenever the buffer size changes. */
+static void xw_push_image(xw_dev *dev)
+{
+    Visual *vis = DefaultVisual(dev->display, dev->screen);
+    unsigned long rmask = vis->red_mask, gmask = vis->green_mask,
+                  bmask = vis->blue_mask;
+    int i, x, y;
+    unsigned char *dst;
+    int rr = 0, gg = 8, bb = 16;
+
+    if (dev->img != NULL &&
+        (dev->img->width != dev->rc.w || dev->img->height != dev->rc.h)) {
+        XDestroyImage(dev->img);
+        dev->img = NULL;
+    }
+    if (dev->img == NULL) {
+        dev->img = XCreateImage(dev->display, vis,
+                                (unsigned)DefaultDepth(dev->display,
+                                                       dev->screen),
+                                ZPixmap, 0, NULL,
+                                (unsigned)dev->rc.w, (unsigned)dev->rc.h,
+                                32, 0);
+        if (dev->img == NULL)
+            return;
+        dev->img->data = malloc(dev->img->bytes_per_line *
+                                (size_t)dev->rc.h);
+        if (dev->img->data == NULL) {
+            XDestroyImage(dev->img);
+            dev->img = NULL;
+            return;
+        }
+        dev->img->byte_order = LSBFirst;
+        for (i = 0; i < 32; i++) {
+            if (rmask & (1UL << i)) rr = i;
+            if (gmask & (1UL << i)) gg = i;
+            if (bmask & (1UL << i)) bb = i;
+        }
+    }
+    dst = (unsigned char *)dev->img->data;
+    for (y = 0; y < dev->rc.h; y++) {
+        /* engine row 0 is at the bottom; image rows start at top */
+        const unsigned char *src =
+            &dev->rc.px[(size_t)(dev->rc.h - 1 - y) * dev->rc.w * 4];
+        unsigned char *out = dst + (size_t)y * dev->img->bytes_per_line;
+        for (x = 0; x < dev->rc.w; x++, src += 4, out += 4) {
+            unsigned long pix = ((unsigned long)src[0] << rr) |
+                                ((unsigned long)src[1] << gg) |
+                                ((unsigned long)src[2] << bb);
+            out[0] = (unsigned char)(pix & 0xFF);
+            out[1] = (unsigned char)((pix >> 8) & 0xFF);
+            out[2] = (unsigned char)((pix >> 16) & 0xFF);
+            out[3] = (unsigned char)((pix >> 24) & 0xFF);
+        }
+    }
+    XPutImage(dev->display, dev->window, DefaultGC(dev->display,
+                                                   dev->screen),
+              dev->img, 0, 0, 0, 0, (unsigned)dev->rc.w,
+              (unsigned)dev->rc.h);
+}
+
+/* Copy the engine buffer to the window. */
 static void xw_update(xw_dev *dev)
 {
-    if (dev == NULL || dev->bad_device || !dev->open)
+    if (dev == NULL || dev->bad_device || !dev->open || dev->rc.px == NULL)
         return;
-    XCopyArea(dev->display, dev->pixmap, dev->window, dev->gc,
-              0, 0, (unsigned)dev->w, (unsigned)dev->h, 0, 0);
+    xw_push_image(dev);
     XFlush(dev->display);
 }
 
@@ -170,9 +175,32 @@ static const char *xw_parse_display(const char *chr, int lchr, char *buf,
     while (n > 0 && buf[n - 1] == ' ')
         n--;
     buf[n] = '\0';
-    if (n == 0 || strncmp(buf, "window", 6) == 0)
-        return NULL;   /* use the default display (DISPLAY env) */
+    /* Only a real display spec (contains ':') selects a display;
+     * anything else (a file name from "name/XWINDOW", "window", ...)
+     * falls back to the default DISPLAY. */
+    if (n == 0 || strncmp(buf, "window", 6) == 0 ||
+        strchr(buf, ':') == NULL)
+        return NULL;
     return buf;
+}
+
+/* Environment window size (PGPLOT_XW_WIDTH/HEIGHT, >= 200). */
+static void xw_env_size(int *w, int *h)
+{
+    int lv;
+    char instr[80];
+    *w = XW_DEF_WIDTH;
+    *h = XW_DEF_HEIGHT;
+    grgenv_("XW_WIDTH", instr, &lv, 8, (int)sizeof(instr));
+    if (lv > 0) {
+        int p = 1, v = grctoi_(instr, &p, lv);
+        if (v >= 200) *w = v;
+    }
+    grgenv_("XW_HEIGHT", instr, &lv, 9, (int)sizeof(instr));
+    if (lv > 0) {
+        int p = 1, v = grctoi_(instr, &p, lv);
+        if (v >= 200) *h = v;
+    }
 }
 
 static int xw_open_workstation(const int *mode, float *rbuf, int *nbuf,
@@ -222,20 +250,34 @@ static int xw_open_workstation(const int *mode, float *rbuf, int *nbuf,
     }
     dev->screen = DefaultScreen(dev->display);
     scr = dev->screen;
-    dev->w = XW_DEF_WIDTH;
-    dev->h = XW_DEF_HEIGHT;
-    dev->xpix_per_inch =
-        25.4f * (float)DisplayWidth(dev->display, scr) /
-        (float)DisplayWidthMM(dev->display, scr);
-    dev->ypix_per_inch =
-        25.4f * (float)DisplayHeight(dev->display, scr) /
-        (float)DisplayHeightMM(dev->display, scr);
-    if (dev->xpix_per_inch <= 1.0f)
-        dev->xpix_per_inch = 72.0f;
-    if (dev->ypix_per_inch <= 1.0f)
-        dev->ypix_per_inch = 72.0f;
-    dev->xmargin = (int)(0.25f * dev->xpix_per_inch + 0.5f);
-    dev->ymargin = (int)(0.25f * dev->ypix_per_inch + 0.5f);
+    {
+        int w, h;
+        xw_env_size(&w, &h);
+        dev->rc.w = w;
+        dev->rc.h = h;
+        dev->rc.dpi = XW_BASE_DPI * ((float)w / (float)XW_BASE_WIDTH);
+        pnr_set_lw_units(&dev->rc, 1);
+    }
+    dev->w = dev->rc.w;
+    dev->h = dev->rc.h;
+
+    /* Default palette in the engine context (16 named + gray ramp). */
+    for (i = 0; i < 16; i++) {
+        static const unsigned char base[16][3] = {
+            {   0,   0,   0 }, { 255, 255, 255 }, { 255,   0,   0 },
+            {   0, 255,   0 }, {   0,   0, 255 }, {   0, 255, 255 },
+            { 255,   0, 255 }, { 255, 255,   0 }, { 255, 128,   0 },
+            { 128, 255,   0 }, {   0, 255, 128 }, {   0, 128, 255 },
+            { 128,   0, 255 }, { 255,   0, 128 }, {  85,  85,  85 },
+            { 170, 170, 170 }
+        };
+        pnr_set_crep(&dev->rc, i, base[i][0] / 255.0f,
+                     base[i][1] / 255.0f, base[i][2] / 255.0f);
+    }
+    for (i = 16; i < XW_NCOLORS; i++) {
+        float v = (float)((i - 16) * 255 / (XW_NCOLORS - 17)) / 255.0f;
+        pnr_set_crep(&dev->rc, i, v, v, v);
+    }
 
     dev->window = XCreateSimpleWindow(
         dev->display, RootWindow(dev->display, scr), 10, 10,
@@ -254,21 +296,19 @@ static int xw_open_workstation(const int *mode, float *rbuf, int *nbuf,
     XSelectInput(dev->display, dev->window,
                  StructureNotifyMask | ExposureMask | KeyPressMask |
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask);
-    XMapWindow(dev->display, dev->window);
 
-    dev->pixmap = XCreatePixmap(dev->display, dev->window,
-                                (unsigned)dev->w, (unsigned)dev->h,
-                                (unsigned)DefaultDepth(dev->display, scr));
-    dev->gc = XCreateGC(dev->display, dev->pixmap, 0, NULL);
     dev->gc_band = XCreateGC(dev->display, dev->window, 0, NULL);
     XSetFunction(dev->display, dev->gc_band, GXxor);
     XSetForeground(dev->display, dev->gc_band,
                    WhitePixel(dev->display, scr));
-    dev->font = XLoadQueryFont(dev->display, "fixed");
-    if (dev->font)
-        XSetFont(dev->display, dev->gc, dev->font->fid);
-    dev->lw = 1.0f;
-    xw_default_palette(dev);
+
+    /* First frame before mapping: the WM must never see an empty
+     * window (kwin latches an undefined first frame forever). */
+    if (pnr_set_size(&dev->rc, dev->rc.w, dev->rc.h)) {
+        xw_push_image(dev);
+        XFlush(dev->display);
+    }
+    XMapWindow(dev->display, dev->window);
     dev->open = 1;
     xw_devs[devnum] = dev;
     xw_active = devnum;
@@ -308,7 +348,7 @@ static void xw_close_workstation(void)
                 case Expose:
                     /* The server discards window contents when the
                      * window is resized or uncovered; repaint from the
-                     * retained backing pixmap. */
+                     * retained engine buffer. */
                     if (ev.xexpose.count == 0)
                         xw_update(dev);
                     break;
@@ -334,17 +374,13 @@ static void xw_close_workstation(void)
     }
     if (dev->gc_band)
         XFreeGC(dev->display, dev->gc_band);
-    if (dev->gc)
-        XFreeGC(dev->display, dev->gc);
-    if (dev->font)
-        XFreeFont(dev->display, dev->font);
-    if (dev->pixmap)
-        XFreePixmap(dev->display, dev->pixmap);
+    if (dev->img)
+        XDestroyImage(dev->img);
     if (dev->window)
         XDestroyWindow(dev->display, dev->window);
     if (dev->display)
         XCloseDisplay(dev->display);
-    free(dev->poly_pts);
+    pnr_free(&dev->rc);
     for (i = 0; i < XW_MAXDEV; i++) {
         if (xw_devs[i] == dev) {
             xw_devs[i] = NULL;
@@ -361,25 +397,19 @@ static void xw_begin_picture(xw_dev *dev, int w, int h)
         return;
     if (w < 1) w = XW_DEF_WIDTH;
     if (h < 1) h = XW_DEF_HEIGHT;
-    if (w != dev->w || h != dev->h || dev->pixmap == 0) {
-        if (dev->pixmap)
-            XFreePixmap(dev->display, dev->pixmap);
+    dev->rc.dpi = XW_BASE_DPI * ((float)w / (float)XW_BASE_WIDTH);
+    pnr_set_lw_units(&dev->rc, 1);
+    if (w != dev->w || h != dev->h || dev->rc.px == NULL) {
+        if (!pnr_set_size(&dev->rc, w, h))
+            return;
         dev->w = w;
         dev->h = h;
-        dev->pixmap = XCreatePixmap(dev->display, dev->window,
-                                    (unsigned)dev->w, (unsigned)dev->h,
-                                    (unsigned)DefaultDepth(dev->display,
-                                                           dev->screen));
         XResizeWindow(dev->display, dev->window, (unsigned)dev->w,
                       (unsigned)dev->h);
     }
-    /* Clear to background (colour index 0). */
-    xw_set_fg(dev, dev->gc, 0);
-    XFillRectangle(dev->display, dev->pixmap, dev->gc, 0, 0,
-                   (unsigned)dev->w, (unsigned)dev->h);
-    xw_set_fg(dev, dev->gc, 1);
     dev->npages++;
-    XFlush(dev->display);
+    /* The engine cleared to background; show the frame right away. */
+    xw_update(dev);
 }
 
 static void xw_cursor(xw_dev *dev, float *rbuf, int *nbuf, char *chr,
@@ -467,7 +497,7 @@ static void xw_cursor(xw_dev *dev, float *rbuf, int *nbuf, char *chr,
 void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
              int *lchr, int chr_cap, const int *mode)
 {
-    xw_dev *dev = xw_cur();
+    xw_dev *dev = (*ifunc >= 8 && *ifunc <= 31) ? xw_cur() : NULL;
 
     xw_init();
 
@@ -491,16 +521,25 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *nbuf = 6;
         return;
 
-    case 3:
-        rbuf[0] = dev ? dev->xpix_per_inch : 1.0f;
-        rbuf[1] = dev ? dev->ypix_per_inch : 1.0f;
+    case 3: {
+        float dpi = dev ? dev->rc.dpi
+                        : XW_BASE_DPI * ((float)XW_DEF_WIDTH /
+                                         (float)XW_BASE_WIDTH);
+        rbuf[0] = dpi;
+        rbuf[1] = dpi;
         rbuf[2] = 1.0f;
         *nbuf = 3;
         return;
+    }
 
     case 4:
+#ifdef PN_HAVE_FREETYPE
+        pgstr_assign(chr, chr_cap, "ICNATRPNYNST", 12);
+        *lchr = 12;
+#else
         pgstr_assign(chr, chr_cap, "ICNATRPNYNS", 11);
         *lchr = 11;
+#endif
         return;
 
     case 5:
@@ -508,20 +547,16 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *lchr = 0;
         return;
 
-    case 6:
-        if (dev) {
-            rbuf[0] = 0.0f;
-            rbuf[1] = (float)(dev->w - 2 * dev->xmargin);
-            rbuf[2] = 0.0f;
-            rbuf[3] = (float)(dev->h - 2 * dev->ymargin);
-        } else {
-            rbuf[0] = 0.0f;
-            rbuf[1] = (float)XW_DEF_WIDTH;
-            rbuf[2] = 0.0f;
-            rbuf[3] = (float)XW_DEF_HEIGHT;
-        }
+    case 6: {
+        int w, h;
+        xw_env_size(&w, &h);
+        rbuf[0] = 0.0f;
+        rbuf[1] = (float)(w - 1);
+        rbuf[2] = 0.0f;
+        rbuf[3] = (float)(h - 1);
         *nbuf = 4;
         return;
+    }
 
     case 7:
         rbuf[0] = 1.0f;
@@ -547,18 +582,13 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 12: /* Draw line */
-        if (dev && dev->pixmap && !dev->bad_device) {
-            XDrawLine(dev->display, dev->pixmap, dev->gc,
-                      nintf_(rbuf[0]), dev->h - 1 - nintf_(rbuf[1]),
-                      nintf_(rbuf[2]), dev->h - 1 - nintf_(rbuf[3]));
-        }
+        if (dev && dev->rc.px && !dev->bad_device)
+            pnr_stroke(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
         return;
 
     case 13: /* Draw dot */
-        if (dev && dev->pixmap && !dev->bad_device) {
-            XDrawPoint(dev->display, dev->pixmap, dev->gc,
-                       nintf_(rbuf[0]), dev->h - 1 - nintf_(rbuf[1]));
-        }
+        if (dev && dev->rc.px && !dev->bad_device)
+            pnr_dot(&dev->rc, rbuf[0], rbuf[1]);
         return;
 
     case 14: /* End picture */
@@ -567,10 +597,8 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 15: /* Set color index */
-        if (dev) {
-            dev->cindex = nintf_(rbuf[0]);
-            xw_set_fg(dev, dev->gc, dev->cindex);
-        }
+        if (dev)
+            pnr_set_index(&dev->rc, nintf_(rbuf[0]));
         return;
 
     case 16: /* Flush */
@@ -598,104 +626,57 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 19: /* Line style: software dashing at core level */
         return;
 
-    case 20: /* Polygon fill */
-        if (!dev || !dev->pixmap)
+    case 20: /* Polygon fill (capability 'A'); GRFA contract */
+        if (!dev || !dev->rc.px)
             return;
-        if (dev->poly_left < 0) {
-            dev->poly_left = nintf_(rbuf[0]);
-            dev->poly_n = 0;
-            return;
-        }
-        dev->poly_left--;
-        if (dev->poly_n + 1 > dev->poly_cap) {
-            dev->poly_cap = dev->poly_cap ? dev->poly_cap * 2 : 64;
-            dev->poly_pts = realloc(dev->poly_pts,
-                                    (size_t)dev->poly_cap * sizeof(XPoint));
-        }
-        if (dev->poly_pts == NULL) {
-            dev->poly_left = -1;
+        if (dev->fnpts == 0) {
+            int nv = nintf_(rbuf[0]);
+            if (nv < 3 || nv > 256)
+                return;
+            dev->fnpts = nv;
+            dev->fptgot = 0;
             return;
         }
-        dev->poly_pts[dev->poly_n].x = (short)nintf_(rbuf[0]);
-        dev->poly_pts[dev->poly_n].y =
-            (short)(dev->h - 1 - nintf_(rbuf[1]));
-        dev->poly_n++;
-        if (dev->poly_left == 0) {
-            if (dev->poly_n >= 3)
-                XFillPolygon(dev->display, dev->pixmap, dev->gc,
-                             dev->poly_pts, dev->poly_n, Complex,
-                             CoordModeOrigin);
-            dev->poly_left = -1;
-            dev->poly_n = 0;
+        dev->fvx[dev->fptgot] = rbuf[0];
+        dev->fvy[dev->fptgot] = rbuf[1];
+        dev->fptgot++;
+        if (dev->fptgot >= dev->fnpts) {
+            pnr_fill_polygon(&dev->rc, dev->fnpts, dev->fvx, dev->fvy);
+            dev->fnpts = 0;
+            dev->fptgot = 0;
         }
         return;
 
     case 21: /* Set color representation */
         if (!dev)
             return;
-        {
-            int ci = nintf_(rbuf[0]);
-            if (ci >= 0 && ci < XW_NCOLORS) {
-                dev->rgb[ci][0] = (unsigned char)(rbuf[1] * 255.0f);
-                dev->rgb[ci][1] = (unsigned char)(rbuf[2] * 255.0f);
-                dev->rgb[ci][2] = (unsigned char)(rbuf[3] * 255.0f);
-                dev->xvalid[ci] = 0;
-                if (ci == dev->cindex)
-                    xw_set_fg(dev, dev->gc, ci);
-            }
-        }
+        pnr_set_crep(&dev->rc, nintf_(rbuf[0]), rbuf[1], rbuf[2], rbuf[3]);
         return;
 
     case 22: /* Set line width */
         if (!dev)
             return;
-        dev->lw = rbuf[0];
-        XSetLineAttributes(dev->display, dev->gc,
-                           (unsigned)(dev->lw * 0.005 *
-                                      dev->xpix_per_inch + 0.5),
-                           LineSolid, CapRound, JoinRound);
+        pnr_set_lw_units(&dev->rc, nintf_(rbuf[0]));
         return;
 
     case 23: /* Escape */
         return;
 
     case 24: /* Rectangle fill */
-        if (dev && dev->pixmap) {
-            int x0 = nintf_(rbuf[0]), y0 = nintf_(rbuf[1]);
-            int x1 = nintf_(rbuf[2]), y1 = nintf_(rbuf[3]);
-            XFillRectangle(dev->display, dev->pixmap, dev->gc, x0,
-                           dev->h - 1 - y1, (unsigned)(x1 - x0 + 1),
-                           (unsigned)(y1 - y0 + 1));
-        }
+        if (dev && dev->rc.px)
+            pnr_fill_rect(&dev->rc, rbuf[0], rbuf[1], rbuf[2], rbuf[3]);
         return;
 
     case 26: { /* Line of pixels */
         int i;
-        if (!dev || !dev->pixmap)
+        if (!dev || !dev->rc.px)
             return;
         {
             int x = nintf_(rbuf[0]);
             int y = nintf_(rbuf[1]);
-            unsigned int depth = (unsigned int)DefaultDepth(dev->display,
-                                                           dev->screen);
-            XImage *img = XCreateImage(dev->display,
-                                       DefaultVisual(dev->display,
-                                                     dev->screen),
-                                       depth, ZPixmap, 0, NULL,
-                                       (unsigned)*nbuf - 2, 1, 32, 0);
-            if (!img)
-                return;
-            img->data = calloc((size_t)img->bytes_per_line, 1);
-            if (!img->data) {
-                XDestroyImage(img);
-                return;
-            }
             for (i = 0; i < *nbuf - 2; i++)
-                XPutPixel(img, i, 0, xw_xpixel(dev, nintf_(rbuf[i + 2])));
-            XPutImage(dev->display, dev->pixmap, dev->gc, img, 0, 0,
-                      x, dev->h - 1 - y,
-                      (unsigned)*nbuf - 2, 1);
-            XDestroyImage(img);
+                pnr_put_pixel(&dev->rc, x + i, y,
+                              nintf_(rbuf[i + 2]));
         }
         return;
     }
@@ -712,27 +693,71 @@ void xwdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         ci = nintf_(rbuf[0]);
         if (ci < 0 || ci >= XW_NCOLORS)
             ci = 0;
-        rbuf[1] = dev->rgb[ci][0] / 255.0f;
-        rbuf[2] = dev->rgb[ci][1] / 255.0f;
-        rbuf[3] = dev->rgb[ci][2] / 255.0f;
+        rbuf[1] = dev->rc.ctable[ci * 3 + 0] / 255.0f;
+        rbuf[2] = dev->rc.ctable[ci * 3 + 1] / 255.0f;
+        rbuf[3] = dev->rc.ctable[ci * 3 + 2] / 255.0f;
         *nbuf = 4;
         return;
     }
 
-    case 30: /* Scroll rectangle */
-        if (dev && dev->pixmap) {
+    case 30: /* Scroll rectangle: shift pixels in the engine buffer
+             * (row 0 at the bottom; direct row indices). */
+        if (dev && dev->rc.px) {
             int dx = nintf_(rbuf[4]);
             int dy = nintf_(rbuf[5]);
             int x1 = nintf_(rbuf[0]), y1 = nintf_(rbuf[1]);
             int x2 = nintf_(rbuf[2]), y2 = nintf_(rbuf[3]);
             int w = x2 - x1 + 1;
             int h = y2 - y1 + 1;
-            XCopyArea(dev->display, dev->pixmap, dev->pixmap, dev->gc,
-                      x1, dev->h - 1 - y2, (unsigned)w, (unsigned)h,
-                      x1 + dx, dev->h - 1 - y2 - dy);
+            unsigned char *tmp = malloc((size_t)w * (size_t)h * 4);
+            int yy;
+            if (!tmp)
+                return;
+            for (yy = 0; yy < h; yy++)
+                memcpy(tmp + (size_t)yy * w * 4,
+                       &dev->rc.px[(size_t)(y1 + yy) * dev->rc.w * 4 +
+                                   (size_t)x1 * 4],
+                       (size_t)w * 4);
+            for (yy = 0; yy < h; yy++) {
+                int ty = y1 + yy + dy;
+                int tx = x1 + dx;
+                if (ty >= 0 && ty < dev->rc.h && tx >= 0 &&
+                    tx + w <= dev->rc.w)
+                    memcpy(&dev->rc.px[(size_t)ty * dev->rc.w * 4 +
+                                       (size_t)tx * 4],
+                           tmp + (size_t)yy * w * 4, (size_t)w * 4);
+            }
+            free(tmp);
             xw_update(dev);
         }
         return;
+
+#ifdef PN_HAVE_FREETYPE
+    case 31: { /* Native text: draw one glyph, return its advance */
+        float adv;
+        if (!dev || !dev->rc.px || dev->bad_device) { *nbuf = 0; return; }
+        *nbuf = 0;
+        if (rbuf[6] != 0.0f) {
+            float asc, desc;
+            if (!pgt_ft_glyph_metrics(nintf_(rbuf[4]), nintf_(rbuf[5]),
+                                      rbuf[3], &adv, &asc, &desc))
+                return;
+            rbuf[0] = adv;
+            rbuf[1] = asc;
+            rbuf[2] = desc;
+            *nbuf = 1;
+            return;
+        }
+        adv = pgt_ft_draw_glyph(&dev->rc, nintf_(rbuf[4]),
+                                nintf_(rbuf[5]), rbuf[0], rbuf[1],
+                                rbuf[2], rbuf[3]);
+        if (adv <= 0.0f)
+            return;
+        rbuf[0] = adv;
+        *nbuf = 1;
+        return;
+    }
+#endif
 
     default:
         *nbuf = -1;
