@@ -21,3 +21,6 @@ if(CMAKE_Fortran_COMPILER)
 else()
   message(STATUS "Examples: no Fortran compiler, Fortran examples skipped")
 endif()
+
+# --- LaTeX demo (optional target; needs pdflatex) ---
+add_subdirectory(latex)

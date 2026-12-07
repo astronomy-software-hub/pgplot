@@ -45,7 +45,13 @@ of the top-level README.
 
 `latex/demo.tex` is a compilable document that embeds the `picture`
 environment written by the `/latex` driver (details in
-[latex/README.md](latex/README.md)):
+[latex/README.md](latex/README.md)).  Build it with
+
+```bash
+cmake --build build --target latex_demo
+```
+
+(available when `pdflatex` was found at configure time), or manually:
 
 ```bash
 cd latex
