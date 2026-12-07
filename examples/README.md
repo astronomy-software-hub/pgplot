@@ -38,7 +38,8 @@ cd build/examples        # after cmake --build build
 PGPLOT_NATIVE_TEXT=1 ./example_fonts /pdf   # Helvetica/Times outline text
 ```
 
-Native (outline) text is opt-in; see the "Fonts and native text" section
+Native (outline) text is on by default for capable drivers; see the
+"Fonts and native text" section
 of the top-level README.
 
 ## LaTeX output (`latex/`)

@@ -147,9 +147,12 @@ export PGPLOT_NATIVE_TEXT=1
 | 3 italic | Times-Italic |
 | 4 script | Times-BoldItalic（标准 14 字体中没有手写体） |
 
-不支持原生文字的设备（PNG、GIF、PPM、SDL、X11、CGM、LaTeX 等）仍使用
-Hershey 笔画；驱动无法绘制的字符（希腊字母、标记符号等）逐字回退。
-`PGPLOT_NATIVE_TEXT=0`（或 `NO`）可显式关闭。
+原生文字默认在支持它的设备上启用——`/PDF`、`/PS`（全部变体，base-14 字体）
+以及 `/PNG`（构建时链接 FreeType 后启用，否则回退笔画）。`PGPLOT_NATIVE_TEXT=0`
+（或 `NO`）可显式改回 Hershey 笔画。`/PNG` 通过 `fc-match` 定位 DejaVu 字体
+（含静态路径后备），`PGPLOT_PNG_TTF` 可指定具体 TrueType 文件（一个文件服务
+四种字体）；驱动无法原生绘制的字符（希腊字母、标记符号、PGPLOT 转义标记等）
+逐字回退到 Hershey 笔画。
 
 ## 目录结构
 

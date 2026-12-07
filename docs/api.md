@@ -431,8 +431,9 @@ protocol, are documented in `include/pgplot/driver.h` and
 | `PGPLOT_RGB` | alternate `rgb.txt` colour-name file |
 | `PGPLOT_BACKGROUND`, `PGPLOT_FOREGROUND` | initial colour indices |
 | `PGPLOT_DEBUG` | driver debug output (`/NULL` prints call counts) |
-| `PGPLOT_NATIVE_TEXT` | use outline text on supporting drivers (`0`/`NO` disables) |
-| `PGPLOT_PNG_AA` | `/PNG` supersample factor for anti-aliasing (default `2`, `0`/`1` disables) |
+| `PGPLOT_NATIVE_TEXT` | outline text on capable drivers is the default; `0`/`NO` draws Hershey strokes |
+| `PGPLOT_PNG_AA` | `/PNG` renderer: `0`/`1` restores the legacy indexed-palette output (anti-aliased RGBA is the default) |
+| `PGPLOT_PNG_TTF` | TrueType file for `/PNG` native text (one file serves all four styles; default: DejaVu via `fc-match`) |
 | `PGPLOT_PNG_WIDTH`/`HEIGHT` | `/PNG` logical size in pixels (default 1700x1360; dpi follows the width, physical width stays 10 in) |
 | `PGPLOT_PS_*`, `PGPLOT_PDF_*`, `PGPLOT_PNG_*`, `PGPLOT_GIF_*`, `PGPLOT_PPM_*` | per-device size and colour options |
 | `PGPLOT_XW_HOLD`, `PGPLOT_SDL_HOLD` | keep interactive windows open after `cpgclos` |

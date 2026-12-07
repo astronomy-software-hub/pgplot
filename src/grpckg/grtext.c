@@ -9,8 +9,10 @@
 #include <string.h>
 
 /* True when native (outline) text is enabled for the current device:
- * PGPLOT_NATIVE_TEXT is set, the driver advertises 'T' in capability
- * position 12, and the device has square pixels. */
+ * the driver advertises 'T' in capability position 12, the device has
+ * square pixels, and PGPLOT_NATIVE_TEXT does not disable it.  Native
+ * text is the default on capable drivers (outline fonts instead of
+ * Hershey strokes); PGPLOT_NATIVE_TEXT=0 or NO restores the strokes. */
 int gr_native_text(void)
 {
     char envbuf[16];
@@ -19,8 +21,6 @@ int gr_native_text(void)
     if (GRCIDE < 1)
         return 0;
     grgenv_("NATIVE_TEXT", envbuf, &lv, 11, (int)sizeof(envbuf));
-    if (lv <= 0)
-        return 0;
     if (lv == 1 && envbuf[0] == '0')
         return 0;
     if (lv >= 2 && (envbuf[0] == 'N' || envbuf[0] == 'n') &&

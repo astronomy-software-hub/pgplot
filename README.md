@@ -126,34 +126,31 @@ Environment variables match the original (`PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_D
 
 ## Fonts and native text
 
-Text is drawn by default with PGPLOT's built-in Hershey stroke fonts, so
-output stays identical to the original library. Four styles are
+PGPLOT's built-in Hershey stroke fonts remain the base: four styles are
 available through `pgscf` (C: `cpgscf`): `1` normal (default), `2`
 roman, `3` italic, `4` script. They can also be switched inside a
 string with `\fn`, `\fr`, `\fi`, `\fs`. `examples/c/fonts.c` draws a
 sample of all four.
 
-For outline-quality text in PDF and PostScript output, set:
+Native (outline) text is used by default on capable drivers -- `/PDF`,
+`/PS` (all variants; base-14 fonts) and `/PNG` (FreeType, enabled when
+the library was built with FreeType; falls back to strokes otherwise).
+Each printable ASCII character is drawn with a standard font, and text
+length, justification and text-background boxes use the same metrics.
+Set `PGPLOT_NATIVE_TEXT=0` (or `NO`) to draw Hershey strokes instead.
 
-```sh
-export PGPLOT_NATIVE_TEXT=1
-```
+| `pgscf` | `/PDF`, `/PS` font | `/PNG` font (FreeType) |
+|---|---|---|
+| 1 normal | Helvetica | DejaVu Serif |
+| 2 roman | Times-Roman | DejaVu Serif Bold |
+| 3 italic | Times-Italic | DejaVu Serif Italic |
+| 4 script | Times-BoldItalic (the standard 14 fonts have no script face) | DejaVu Sans |
 
-The `/PDF` and `/PS` (all variants) drivers then draw each printable
-ASCII character with a standard font, and text length, justification
-and text-background boxes use the same metrics:
-
-| `pgscf` | native font |
-|---|---|
-| 1 normal | Helvetica |
-| 2 roman | Times-Roman |
-| 3 italic | Times-Italic |
-| 4 script | Times-BoldItalic (the standard 14 fonts have no script face) |
-
-Devices without native-text support (PNG, GIF, PPM, SDL, X11, CGM,
-LaTeX, ...) keep using Hershey strokes, and characters a driver cannot
-render (Greek letters, markers, ...) fall back to strokes individually.
-Set `PGPLOT_NATIVE_TEXT=0` (or `NO`) to disable the feature explicitly.
+The `/PNG` driver locates DejaVu faces through `fc-match` with static
+path fallbacks; `PGPLOT_PNG_TTF` points it at a specific TrueType file
+(one file serves all four styles). Characters a driver cannot render
+natively (Greek letters, markers, PGPLOT escape markup, ...) fall back
+to Hershey strokes individually.
 
 ## Repository layout
 

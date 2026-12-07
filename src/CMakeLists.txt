@@ -180,6 +180,17 @@ endif()
 if(SDL2_FOUND)
   target_include_directories(pgplot_core PUBLIC ${SDL2_INCLUDE_DIRS})
 endif()
+
+# Optional FreeType: native (outline) text rasterization in the /PNG
+# driver.  Without it the driver keeps the Hershey stroke text.
+find_package(Freetype QUIET)
+if(FREETYPE_FOUND)
+  target_compile_definitions(pgplot_core PRIVATE PN_HAVE_FREETYPE)
+  target_include_directories(pgplot_core PUBLIC ${FREETYPE_INCLUDE_DIRS})
+  message(STATUS "FreeType found: /PNG native text enabled")
+else()
+  message(STATUS "FreeType not found: /PNG text falls back to Hershey strokes")
+endif()
 target_compile_options(pgplot_core PRIVATE -Wall -W -Wno-unused-parameter)
 
 set(PGPLOT_CORE_OBJECTS "$<TARGET_OBJECTS:pgplot_core>")
@@ -190,7 +201,8 @@ if(PGPLOT_BUILD_SHARED)
     OUTPUT_NAME pgplot
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PGPLOT_SOVERSION})
-  target_link_libraries(pgplot PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES} ${X11_LIBRARIES})
+  target_link_libraries(pgplot PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES}
+    ${X11_LIBRARIES} ${FREETYPE_LIBRARIES})
   install(TARGETS pgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 
@@ -199,7 +211,8 @@ if(PGPLOT_BUILD_STATIC)
   set_target_properties(pgplot_static PROPERTIES
     OUTPUT_NAME pgplot
     CLEAN_DIRECT_OUTPUT 1)
-  target_link_libraries(pgplot_static PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES} ${X11_LIBRARIES})
+  target_link_libraries(pgplot_static PRIVATE ${PNG_LIBRARIES} ${SDL2_LIBRARIES}
+    ${X11_LIBRARIES} ${FREETYPE_LIBRARIES})
   install(TARGETS pgplot_static ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 
