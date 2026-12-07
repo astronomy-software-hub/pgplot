@@ -19,7 +19,7 @@
 
 #include "pgprot.h"
 #include "pgstr.h"
-#include "../raster_aa.h"
+#include "raster_aa.h"
 
 #define PP_DWD 1700
 #define PP_DHT 1360

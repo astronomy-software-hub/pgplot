@@ -10,7 +10,7 @@
 #include "pgprot.h"
 #include "pgstr.h"
 #include "pgfont.h"
-#include "drivers/corefonts.h"
+#include "corefonts.h"
 
 #include <stdio.h>
 #include <stdlib.h>

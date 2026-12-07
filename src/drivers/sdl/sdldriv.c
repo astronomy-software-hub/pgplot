@@ -12,9 +12,9 @@
 #include <string.h>
 #include <math.h>
 #include <SDL.h>
-#include "../raster_aa.h"
+#include "raster_aa.h"
 #ifdef PN_HAVE_FREETYPE
-#include "../text_ft.h"
+#include "text_ft.h"
 #endif
 
 #include "pgprot.h"

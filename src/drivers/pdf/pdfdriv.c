@@ -18,7 +18,7 @@
 
 #include "pgprot.h"
 #include "pgstr.h"
-#include "drivers/corefonts.h"
+#include "corefonts.h"
 
 #define PDF_MAXCOLORS   256
 #define PDF_DEF_WIDTH   10500   /* drawing area, milli-inches */

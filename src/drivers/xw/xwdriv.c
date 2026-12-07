@@ -28,9 +28,9 @@
 #include "pgplot/pgplot_config.h"
 #include "pgprot.h"
 #include "pgstr.h"
-#include "../raster_aa.h"
+#include "raster_aa.h"
 #ifdef PN_HAVE_FREETYPE
-#include "../text_ft.h"
+#include "text_ft.h"
 #endif
 
 #if PGPLOT_WITH_X11

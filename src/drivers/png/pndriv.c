@@ -42,7 +42,7 @@
 #include "pgprot.h"
 #include "pgstr.h"
 #include "pgplot/driver.h"
-#include "../raster_aa.h"
+#include "raster_aa.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +51,7 @@
 #include <png.h>
 
 #ifdef PN_HAVE_FREETYPE
-#include "../text_ft.h"
+#include "text_ft.h"
 #endif
 
 #define PN_TRANS_OFF 1
