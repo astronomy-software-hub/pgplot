@@ -122,7 +122,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/XWINDOW` `/XSERVE` | X11 window | Xlib, compatible device names with the original; single-process (no pgxwin_server); needs X11. /XSERVE is an alias for the same window |
 | `/SDL` | interactive window | SDL2, one code path for Linux/macOS (no XQuartz needed on macOS) |
 
-Environment variables match the original (`PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, ...); the PDF driver adds `PGPLOT_PDF_WIDTH/HEIGHT`. `PGOPEN('?')` prompts for a device. The `/PNG` driver additionally renders anti-aliased: `PGPLOT_PNG_AA` sets the supersample factor (default 2, `0`/`1` disables; output is RGB, or RGBA for `/TPNG`; without AA the indexed-palette format is kept).
+Environment variables match the original (`PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, ...); the PDF driver adds `PGPLOT_PDF_WIDTH/HEIGHT`. `PGOPEN('?')` prompts for a device. The `/PNG` driver renders modern output by default: 1700x1360 at 170 dpi (the original 10x8 in layout with twice the pixels; `PGPLOT_PNG_WIDTH/HEIGHT` override, and the dpi follows the width so the physical width stays 10 in) with supersampled anti-aliasing (`PGPLOT_PNG_AA`, default 2, `0`/`1` disables; output is RGB, or RGBA for `/TPNG`; without AA the indexed-palette format is kept).
 
 ## Fonts and native text
 

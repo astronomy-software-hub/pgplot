@@ -2,9 +2,14 @@
  *
  * Supports /PNG (opaque background) and /TPNG (transparent background)
  * via the MODE parameter. Default file name: pgplot.png. Default
- * dimensions: 850x680 logical pixels (env PGPLOT_PNG_WIDTH/HEIGHT).
+ * dimensions: 1700x1360 logical pixels (env PGPLOT_PNG_WIDTH/HEIGHT).
  * Multiple concurrent devices supported; each page after the first
  * goes to filename_N.
+ *
+ * Resolution model: the reported dpi scales with the requested width
+ * (dpi = 170 * width/1700), so the plot's physical width stays 10
+ * inches whatever the pixel dimensions -- the defaults are the
+ * original 850x680@85dpi layout with twice the pixels.
  *
  * Anti-aliasing: the surface is rendered into a supersampled pixmap
  * (factor set by PGPLOT_PNG_AA, default 2, 0/1 disables, capped at 4)
@@ -26,8 +31,10 @@
 
 #define PN_TRANS_OFF 1
 #define PN_TRANS_ON  2
-#define PN_DEFAULT_WIDTH  850
-#define PN_DEFAULT_HEIGHT 680
+#define PN_DEFAULT_WIDTH  1700
+#define PN_DEFAULT_HEIGHT 1360
+#define PN_BASE_WIDTH  1700     /* width at which the base dpi applies */
+#define PN_BASE_DPI    170.0f   /* logical dpi at PN_BASE_WIDTH */
 #define PN_NCOLORS 256
 #define PN_CAPABILITIES "HNNNNRPNYN"
 #define PN_DEFAULT_FILENAME "pgplot.png"
@@ -83,6 +90,25 @@ static void pn_init_default_ctable(void)
     memcpy(pn_default_ctable, pn_base_colors, 3 * 16);
     for (i = 16; i < PN_NCOLORS; i++)
         memcpy(pn_default_ctable + i * 3, half, 3);
+}
+
+/* Logical surface size from the environment.  NOTE: the original had
+ * a bug: width_string = "DEFAULT_WIDTH" (a string literal) instead of
+ * the numeric default. Our port fixes that. */
+static void pn_env_size(int *w, int *h)
+{
+    const char *ws = getenv("PGPLOT_PNG_WIDTH");
+    const char *hs = getenv("PGPLOT_PNG_HEIGHT");
+    *w = PN_DEFAULT_WIDTH;
+    *h = PN_DEFAULT_HEIGHT;
+    if (ws) {
+        int v = atoi(ws);
+        if (v > 0) *w = v;
+    }
+    if (hs) {
+        int v = atoi(hs);
+        if (v > 0) *h = v;
+    }
 }
 
 static void pn_init_all(void)
@@ -370,11 +396,16 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
 
     case 3: {
-        /* Resolution: the supersample factor scales the dpi too, which
-         * makes GRPCKG scale line widths, character sizes and markers
-         * to the physical surface automatically. */
-        int ss = pn_ss();
-        rbuf[0] = 85.0f * ss; rbuf[1] = 85.0f * ss; rbuf[2] = 1.0f;
+        /* Resolution: dpi scales with the requested width so the
+         * physical width stays PN_BASE_WIDTH/PN_BASE_DPI inches, and
+         * the supersample factor scales it onto the physical surface,
+         * which makes GRPCKG scale line widths, character sizes and
+         * markers automatically. */
+        int w, h, ss = pn_ss();
+        pn_env_size(&w, &h);
+        rbuf[0] = PN_BASE_DPI * ((float)w / PN_BASE_WIDTH) * ss;
+        rbuf[1] = rbuf[0];
+        rbuf[2] = 1.0f;
         *nbuf = 3;
         return;
     }
@@ -396,21 +427,8 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
          * by the supersample factor -- GRPCKG sees the physical
          * pixmap; the box filter at write time returns the output to
          * the logical size. */
-        int w = PN_DEFAULT_WIDTH, h = PN_DEFAULT_HEIGHT;
-        int ss = pn_ss();
-        const char *ws = getenv("PGPLOT_PNG_WIDTH");
-        const char *hs = getenv("PGPLOT_PNG_HEIGHT");
-        /* NOTE: the original had a bug: width_string = "DEFAULT_WIDTH"
-         * (a string literal) instead of the numeric default. Our port
-         * fixes that. */
-        if (ws) {
-            int v = atoi(ws);
-            if (v > 0) w = v;
-        }
-        if (hs) {
-            int v = atoi(hs);
-            if (v > 0) h = v;
-        }
+        int w, h, ss = pn_ss();
+        pn_env_size(&w, &h);
         rbuf[0] = 0.0f;
         rbuf[1] = (float)(w * ss - 1);
         rbuf[2] = 0.0f;
