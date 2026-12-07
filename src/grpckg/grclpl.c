@@ -1,8 +1,7 @@
 /* grclpl.c -- line clip against the plot area (port of src/grclpl.f). */
 #include "pgprot.h"
 
-void grclpl_(const float *x0p, const float *y0p,
-             const float *x1p, const float *y1p, int *vis)
+void grclpl_(float *x0p, float *y0p, float *x1p, float *y1p, int *vis)
 {
     float xmin = GRXMIN(GRCIDE);
     float ymin = GRYMIN(GRCIDE);
@@ -46,5 +45,11 @@ void grclpl_(const float *x0p, const float *y0p,
             grclip_(&x1, &y1, &xmin, &xmax, &ymin, &ymax, &c1);
         }
     }
+    /* Fortran updates the end-points in place; grlin0/grlin3 rely on
+     * receiving the clipped coordinates here. */
+    *x0p = x0;
+    *y0p = y0;
+    *x1p = x1;
+    *y1p = y1;
     *vis = 1;
 }

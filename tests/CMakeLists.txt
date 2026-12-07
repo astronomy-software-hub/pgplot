@@ -6,6 +6,14 @@ target_link_libraries(test_fstr PRIVATE ${PGPLOT_LINK_TARGET} m)
 add_test(NAME fstr COMMAND test_fstr)
 set_tests_properties(fstr PROPERTIES ENVIRONMENT "PGPLOT_DIR=;PGPLOT_FONT=")
 
+add_executable(test_clip test_clip.c)
+target_include_directories(test_clip PRIVATE
+  "${PROJECT_SOURCE_DIR}/include"
+  "${PROJECT_SOURCE_DIR}/include/pgplot")
+target_link_libraries(test_clip PRIVATE ${PGPLOT_LINK_TARGET} m)
+add_test(NAME clip COMMAND test_clip)
+set_tests_properties(clip PROPERTIES ENVIRONMENT "PGPLOT_DIR=;PGPLOT_FONT=")
+
 add_executable(test_font test_font.c)
 target_include_directories(test_font PRIVATE
   "${PROJECT_SOURCE_DIR}/include/pgplot")

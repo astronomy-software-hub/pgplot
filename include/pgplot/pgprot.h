@@ -110,8 +110,7 @@ void  grlin3_(const float *x0, const float *y0,
 void  grclip_(const float *x, const float *y,
               const float *xmin, const float *xmax,
               const float *ymin, const float *ymax, int *c);
-void  grclpl_(const float *x0, const float *y0,
-              const float *x1, const float *y1, int *vis);
+void  grclpl_(float *x0, float *y0, float *x1, float *y1, int *vis);
 void  grtxy0_(const int *absxy, const float *x, const float *y,
               float *xt, float *yt);
 void  grvct0_(const int *mode, const int *absxy, const int *points,
