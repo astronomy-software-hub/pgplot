@@ -177,7 +177,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/PDF` | PDF | native vector PDF (PDF 1.4), default file `pgplot.pdf`; multi-page plots go into one PDF; new in this rewrite |
 | `/PPM` `/VPPM` | PPM (P6) | raw RGB raster, default `pgplot.ppm`; page '#' or `_N` naming |
 | `/GIF` `/VGIF` | GIF87a | self-contained LZW, 256-colour palette, default `pgplot.gif` |
-| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture environment, default `pgplot.tex` |
+| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture environment, default `pgplot.tex`; PGIMAG/PGGRAY drawn as vector colour cells (needs `xcolor`) |
 | `/CGM` `/CGMD` | CGM | Computer Graphics Metafile (indexed / direct colour), default `pgplot.cgm` |
 | `/XWINDOW` `/XSERVE` | X11 window | Xlib, compatible device names with the original; single-process (no pgxwin_server); needs X11. /XSERVE is an alias for the same window |
 | `/SDL` | interactive window | SDL2, one code path for Linux/macOS (no XQuartz needed on macOS) |

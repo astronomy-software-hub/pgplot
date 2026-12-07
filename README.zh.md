@@ -169,7 +169,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/PDF` | PDF | 原生矢量 PDF（PDF 1.4），默认 `pgplot.pdf`；多页输出合并为一个 PDF；本重写版新增 |
 | `/PPM` `/VPPM` | PPM（P6）| 原始 RGB 位图，默认 `pgplot.ppm`；页码 `#` 或 `_N` 命名 |
 | `/GIF` `/VGIF` | GIF87a | 自带 LZW，256 色调色板，默认 `pgplot.gif` |
-| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture 环境，默认 `pgplot.tex` |
+| `/LATEX` | LaTeX | `\put`/`\line`/`\multiput` picture 环境，默认 `pgplot.tex`；PGIMAG/PGGRAY 以矢量彩色矩形绘制（需 `xcolor`） |
 | `/CGM` `/CGMD` | CGM | 计算机图形元文件（索引/直接颜色），默认 `pgplot.cgm` |
 | `/XWINDOW` `/XSERVE` | X11 窗口 | Xlib，设备名与原版兼容；单进程实现（无 pgxwin_server）；需 X11。`/XSERVE` 为同一窗口的别名 |
 | `/SDL` | 交互窗口 | SDL2，Linux/macOS 同一份代码（macOS 无需 XQuartz）|

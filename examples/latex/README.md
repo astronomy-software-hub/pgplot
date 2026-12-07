@@ -6,6 +6,29 @@ LaTeX `picture` environment (`\setlength{\unitlength}{0.25pt}` plus
 `\put`/`\line`/`\multiput` primitives), which any LaTeX2e document can
 `\input` directly.
 
+## Image plots (PGIMAG / PGGRAY)
+
+The original `/latex` driver has two colours and silently drops image
+data (the `PGIMAG: not enough colors available` warning).  This rewrite
+renders images as **vector cells inside the picture** instead: the
+pixel rows are colour-quantised, adaptively downsampled and merged into
+rectangles emitted as
+`\put(x,y){\color[RGB]{r,g,b}\rule{w\unitlength}{h\unitlength}}`.
+
+Such figures require `\usepackage{xcolor}` in the enclosing document
+(`demo.tex` loads it).  The resolution is chosen automatically so the
+rectangle count stays within TeX's main-memory budget (18000 cells by
+default); raise or lower it with `PGPLOT_LATEX_MAXRECTS`.
+
+Environment variables:
+
+| Variable | Effect |
+|---|---|
+| `PGPLOT_LATEX_IMAGE` unset / `1` / `vector` | vector cells (default) |
+| `PGPLOT_LATEX_IMAGE=0` | original two-colour behaviour (images omitted) |
+| `PGPLOT_LATEX_IMAGE=raster` | embed a PNG via `\includegraphics` instead (needs libpng and `\usepackage{graphicx}`) |
+| `PGPLOT_LATEX_MAXRECTS` | vector-cell budget (default 18000; smaller = coarser, larger = more TeX memory) |
+
 ## Generate the figure and compile
 
 ### With CMake (recommended)

@@ -416,3 +416,16 @@
   - `xw_push_rect()` 只转换 `XPutImage` 将读取的像素，传输量与改动面积成正比
 - **验证**：同一 `pav -JT` 运行 1.2 s → 0.32–0.47 s；`XPutImage` 总耗时 0.85 s → 0.03 s（144 次小矩形上传）；最终画面与全量推送逐像素对比仅 121 个像素差（最大 26，源于抗锯齿/窗口位置），无缺画；CTest 5/5；新库已安装到 `~/Pulsar/pgplot`
 - **文件**：`src/drivers/xw/xwdriv.c`
+
+## 2026-12-08 — /LATEX 矢量图像支持（PGIMAG/PGGRAY）
+
+- **背景**：原版 `/LATEX` 只有两个颜色索引，`PGIMAG` 会报 “not enough colors available” 并整块丢弃（psrplot `freq+` 的动态频谱因此缺失）。用户要求输出可在论文中直接使用、且为**矢量图**，不接受外部 PNG 位图
+- **实现**：`lxdriv.c` 默认启用矢量图像模式
+  - opcode 2 报告 256 色；capability 第 7 位置 `P`（line-of-pixels）；opcode 21 保存 `PGCTAB/PGSCR` 颜色表
+  - opcode 26 像素行累积到整页 RGB 缓冲；图像块结束时自适应选择采样步长（1,2,3,…），对块内颜色取平均并按 16 级/通道量化，再做二维游程合并（同 x/宽度/颜色/块高才纵向合并）
+  - 合并结果以 `\put(x,y){\color[RGB]{r,g,b}\rule{w\unitlength}{h\unitlength}}` 直接写入 `picture` 环境——纯矢量、无外部文件；文档需 `\usepackage{xcolor}`
+  - 默认上限 18000 个矩形（`PGPLOT_LATEX_MAXRECTS` 可调），避免超出 TeX 主内存
+  - `PGPLOT_LATEX_IMAGE=raster` 保留 PNG + `\includegraphics` 模式（需 graphicx/libpng）；`=0` 恢复原版两色行为
+- **验证**：`psrplot -p freq+ j0332_zap.DTp -c x:unit=ms -D pgplot.tex/latex` 生成 13,259 个矢量矩形（1.09 MB tex），pdflatex 正常编译（TeX 内存 2.5M/5M 词），动态频谱与 `/pdf`、PNG 版本视觉一致；新增 `tests/test_latex.c` 回归测试（检查矢量 `\color[RGB]`/`\rule` 且不产生外部图片），CTest 6/6；已安装到 `~/Pulsar/pgplot`
+- **文档**：`examples/latex/demo.tex` 加载 xcolor；`examples/latex/README.md` 新增图像模式/环境变量说明；README 中英设备表、`docs/api.md` 环境变量表更新
+- **文件**：`src/drivers/latex/lxdriv.c`、`tests/test_latex.c`、`tests/CMakeLists.txt`、`examples/latex/demo.tex`、`examples/latex/pgplot.tex`、`examples/latex/README.md`、`README.md`、`README.zh.md`、`docs/api.md`

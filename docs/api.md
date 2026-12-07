@@ -441,6 +441,8 @@ protocol, are documented in `include/pgplot/driver.h` and
 | `PGPLOT_PNG_AA` | `/PNG` renderer: `0`/`1` restores the legacy indexed-palette output (anti-aliased RGBA is the default) |
 | `PGPLOT_PNG_TTF` | TrueType file for `/PNG` native text (one file serves all four styles; default: DejaVu via `fc-match`) |
 | `PGPLOT_PNG_WIDTH`/`HEIGHT` | `/PNG` logical size in pixels (default 1700x1360; dpi follows the width, physical width stays 10 in) |
+| `PGPLOT_LATEX_IMAGE` | `/LATEX` image mode: unset/`1`/`vector` draws PGIMAG/PGGRAY as vector colour cells (needs `xcolor`); `raster` embeds a PNG (needs `graphicx`); `0` restores the two-colour behaviour that omits images |
+| `PGPLOT_LATEX_MAXRECTS` | vector-cell budget for `/LATEX` images (default 18000; lower = coarser, higher = more TeX memory) |
 | `PGPLOT_PS_*`, `PGPLOT_PDF_*`, `PGPLOT_PNG_*`, `PGPLOT_GIF_*`, `PGPLOT_PPM_*` | per-device size and colour options |
 | `PGPLOT_XW_HOLD`, `PGPLOT_SDL_HOLD` | keep interactive windows open after `cpgclos` |
 
