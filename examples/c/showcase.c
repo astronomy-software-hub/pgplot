@@ -92,10 +92,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "showcase: cannot open device '%s'\n", device);
         return 1;
     }
-    /* Explicit black background / white foreground: identical look on
-     * every device, including the original library's paper-white PS. */
-    cpgscr(0, 0.0f, 0.0f, 0.0f);
-    cpgscr(1, 1.0f, 1.0f, 1.0f);
 
     cpgenv(-2.15f, 0.85f, -1.22f, 1.22f, 1, 0);
     cpglab("Re(c)", "Im(c)",
