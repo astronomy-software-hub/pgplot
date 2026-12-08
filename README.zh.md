@@ -214,6 +214,18 @@ macOS 上 `cpack -G DragNDrop` 生成 .dmg。runtime 包在 Debian 上自动计�
 CMakeLists.txt 末尾的 CPack 块中;项目版本在根目录 `VERSION` 文件里,同时
 驱动库版本、pkg-config 与包版本。
 
+## GitHub 发布
+
+打版本标签并推送,CI(Ubuntu + macOS)会自动构建并把 deb / rpm / txz /
+dmg 挂到 Release 页面:
+
+```sh
+git tag v1.0.0
+git push origin main v1.0.0
+```
+
+标签必须与根目录 `VERSION` 文件一致(v1.0.0 <-> 1.0.0)。
+
 ## 字体与原生文字
 
 默认使用 PGPLOT 内置的 Hershey 笔画字体，输出与原版一致。`pgscf`

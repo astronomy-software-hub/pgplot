@@ -225,6 +225,19 @@ number) lives in the CPack block at the end of the top-level
 CMakeLists.txt; the project version lives in the root `VERSION` file
 and drives the library version, pkg-config and package version alike.
 
+## GitHub Releases
+
+Packages are published automatically: tag a version and push, and CI
+(Ubuntu + macOS) builds and attaches deb / rpm / txz / dmg to the
+release page.
+
+```sh
+git tag v1.0.0
+git push origin main v1.0.0
+```
+
+The tag must match the root `VERSION` file (v1.0.0 <-> 1.0.0).
+
 ## Fonts and native text
 
 PGPLOT's built-in Hershey stroke fonts remain the base: four styles are
