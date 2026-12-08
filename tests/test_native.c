@@ -6,6 +6,9 @@
  *  - the LaTeX driver (no native-text support) produces byte-identical
  *    output with and without the environment variable.
  */
+/* setenv/unsetenv are POSIX, hidden by glibc under strict -std=c11. */
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

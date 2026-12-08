@@ -2,6 +2,7 @@
  * PGSAVE/PGUNSA, PGSCRL, PGSHLS, PGQCR, PGAXLG, PGTICK
  * (ports of the same-named src/pg*.f). */
 #include "pgprot.h"
+#include <stdio.h>
 #include "pgstr.h"
 #include "pgsys.h"
 

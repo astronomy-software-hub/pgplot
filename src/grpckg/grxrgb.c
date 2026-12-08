@@ -1,4 +1,6 @@
 /* grxrgb.c -- HLS to RGB conversion (port of src/grxrgb.f). */
+#include <math.h>
+
 #include "pgprot.h"
 
 void grxrgb_(const float *h, const float *l, const float *s,

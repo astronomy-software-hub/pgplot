@@ -1,4 +1,5 @@
 /* pgenv.c -- environment setup (port of src/pgenv.f). */
+#include <stdio.h>
 #include "pgprot.h"
 #include "pgstr.h"
 #include "pgsys.h"

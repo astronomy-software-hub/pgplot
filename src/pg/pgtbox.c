@@ -4,6 +4,7 @@
  * Character-buffer gymnastics follow the original 1-based logic with
  * local indices; FIELD/TMP/TEXT buffers are blank-initialized like the
  * Fortran CHARACTER assignments. */
+#include <stdio.h>
 #include "pgprot.h"
 #include "pgstr.h"
 #include "pgsys.h"

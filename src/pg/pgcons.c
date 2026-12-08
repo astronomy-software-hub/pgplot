@@ -1,5 +1,7 @@
 /* pgcons.c -- PGCONS, PGCONB, PGCONF (ports of the same-named src/pg*.f).
  * Fast cell-based contouring without tracing. */
+#include <stdlib.h>
+#include "pgstr.h"
 #include "pgprot.h"
 
 void pgcons_(const float a[], const int *idim, const int *jdim,
