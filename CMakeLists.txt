@@ -2,7 +2,12 @@
 # See DESIGN.md for the architecture and phase plan.
 cmake_minimum_required(VERSION 3.16)
 
-project(pgplot VERSION 5.2.2 LANGUAGES C)
+# The rewrite's own version (independent of the API baseline 5.2.2),
+# kept in a root VERSION file so other tooling can read it without
+# parsing CMake.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PGPLOT_PROJECT_VERSION)
+string(STRIP "${PGPLOT_PROJECT_VERSION}" PGPLOT_PROJECT_VERSION)
+project(pgplot VERSION ${PGPLOT_PROJECT_VERSION} LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -87,7 +92,7 @@ if(PGPLOT_BUILD_SHARED)
     execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
       libcpgplot.so.${PGPLOT_SOVERSION}
       \"\${LIBDIR}/libcpgplot.so\")
-  ")
+  " COMPONENT runtime)
 endif()
 
 # Link target for internal consumers (tests, examples).
@@ -107,7 +112,8 @@ endif()
 
 # Data files (color-name database; grfont.dat is installed by src/).
 install(FILES "${PROJECT_SOURCE_DIR}/data/rgb.txt"
-        DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot")
+        DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot"
+        COMPONENT runtime)
 
 # pkg-config (FLIBS-free -- one of the wins of the C rewrite).
 configure_file(pkgconfig/pgplot.pc.in
@@ -115,7 +121,59 @@ configure_file(pkgconfig/pgplot.pc.in
 configure_file(pkgconfig/cpgplot.pc.in
   "${PROJECT_BINARY_DIR}/cpgplot.pc" @ONLY)
 install(FILES "${PROJECT_BINARY_DIR}/pgplot.pc" "${PROJECT_BINARY_DIR}/cpgplot.pc"
-        DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+        COMPONENT dev)
+
+# --- Packaging (CPack): deb / rpm / txz, and dmg via DragNDrop on
+# macOS.  Two components: runtime (shared lib + data) and dev
+# (headers, static lib, pkg-config).  Build with `cpack -G DEB` from
+# the build directory after `cmake --build`.
+set(CPACK_PACKAGE_NAME "pgplot")
+set(CPACK_PACKAGE_VENDOR "zhangyazhou")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+    "PGPLOT graphics library -- C11 rewrite (PGPLOT 5.2.2 API)")
+set(CPACK_PACKAGE_DESCRIPTION
+    "API-compatible C11 rewrite of the PGPLOT 5.2.2 graphics library: "
+    "110 cpg* functions and the gfortran ABI, analytic-coverage "
+    "anti-aliased rendering, FreeType text with UTF-8 and fontconfig "
+    "fallback, drivers for PNG, PPM, PDF, PostScript, LaTeX, SDL2 and "
+    "X11.  No Fortran runtime required.")
+set(CPACK_PACKAGE_CONTACT "zhangyazhou")
+set(CPACK_PACKAGE_LICENSE "PGPLOT license (free for non-commercial use)")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_COMPONENTS_ALL runtime dev)
+set(CPACK_COMPONENT_RUNTIME_DISPLAY_NAME "PGPLOT runtime")
+set(CPACK_COMPONENT_RUNTIME_DESCRIPTION
+    "libpgplot shared library, Hershey font and colour-name data")
+set(CPACK_COMPONENT_DEV_DISPLAY_NAME "PGPLOT development")
+set(CPACK_COMPONENT_DEV_DESCRIPTION
+    "Headers, static library and pkg-config files")
+
+set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
+set(CPACK_RPM_PACKAGE_RELEASE 1)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+set(CPACK_DEB_COMPONENT_INSTALL ON)
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_NAME "libpgplot0")
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_SECTION "libs")
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_MAINTAINER "zhangyazhou")
+set(CPACK_DEBIAN_DEV_PACKAGE_NAME "libpgplot-dev")
+set(CPACK_DEBIAN_DEV_PACKAGE_SECTION "libdevel")
+set(CPACK_DEBIAN_DEV_PACKAGE_MAINTAINER "zhangyazhou")
+set(CPACK_DEBIAN_DEV_PACKAGE_DEPENDS "libpgplot0 (= ${PROJECT_VERSION})")
+
+set(CPACK_RPM_COMPONENT_INSTALL ON)
+set(CPACK_RPM_MAIN_COMPONENT runtime)
+set(CPACK_RPM_RUNTIME_PACKAGE_NAME "libpgplot0")
+set(CPACK_RPM_DEV_PACKAGE_NAME "pgplot-devel")
+set(CPACK_RPM_DEV_PACKAGE_REQUIRES "pgplot = ${PROJECT_VERSION}")
+
+if(APPLE)
+  list(APPEND CPACK_GENERATOR "DragNDrop")
+endif()
+
+include(CPack)
 
 message(STATUS "PGPLOT ${PROJECT_VERSION}")
 message(STATUS "  data dir: ${PGPLOT_DATA_DIR}")

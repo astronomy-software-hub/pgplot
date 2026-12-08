@@ -197,6 +197,23 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 
 PGPLOT 的图像 API 按定义把数组采样到设备像素网格（没有 `imshow` 那样的插值参数）；引擎按面积正确地绘制这些像素块，超采样下最终滤波保证其边缘干净。
 
+## 打包(deb / rpm / tgz / dmg)
+
+CMake 构建内置 CPack 配置,两个组件:`runtime`(动态库 + 字体/颜色数据)与
+`dev`(头文件、静态库、pkg-config)。正常构建后:
+
+```sh
+cd build
+cpack -G DEB        # libpgplot0_1.0.0-1_amd64.deb + libpgplot-dev_1.0.0-1_amd64.deb
+cpack -G RPM        # pgplot-1.0.0-1.x86_64.rpm + pgplot-devel-...(需要 rpmbuild)
+cpack -G TXZ        # 便携的 pgplot-1.0.0-Linux.tar.xz
+```
+
+macOS 上 `cpack -G DragNDrop` 生成 .dmg。runtime 包在 Debian 上自动计算动
+态库依赖(dpkg-shlibdeps)。包元数据(维护者、描述、release 号)在顶层
+CMakeLists.txt 末尾的 CPack 块中;项目版本在根目录 `VERSION` 文件里,同时
+驱动库版本、pkg-config 与包版本。
+
 ## 字体与原生文字
 
 默认使用 PGPLOT 内置的 Hershey 笔画字体，输出与原版一致。`pgscf`

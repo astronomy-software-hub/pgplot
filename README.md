@@ -205,6 +205,26 @@ Image resampling is nearest-neighbour by default, matching the original library.
 
 PGPLOT's image API samples the data array onto the device pixel grid by definition (there is no interpolation parameter, unlike `imshow`); the engine renders those pixel blocks area-correctly, and under supersampling the final filter keeps their edges clean.
 
+## Packaging (deb / rpm / tgz / dmg)
+
+The CMake build carries CPack configuration with two components:
+`runtime` (shared library + font/colour data) and `dev` (headers,
+static library, pkg-config).  After a normal build:
+
+```sh
+cd build
+cpack -G DEB        # libpgplot0_1.0.0-1_amd64.deb + libpgplot-dev_1.0.0-1_amd64.deb
+cpack -G RPM        # pgplot-1.0.0-1.x86_64.rpm + pgplot-devel-... (needs rpmbuild)
+cpack -G TXZ        # portable pgplot-1.0.0-Linux.tar.xz
+```
+
+On macOS `cpack -G DragNDrop` produces a .dmg.  The runtime package
+carries automatic shared-library dependencies on Debian (dpkg-
+shlibdeps).  Package metadata (maintainer, descriptions, release
+number) lives in the CPack block at the end of the top-level
+CMakeLists.txt; the project version lives in the root `VERSION` file
+and drives the library version, pkg-config and package version alike.
+
 ## Fonts and native text
 
 PGPLOT's built-in Hershey stroke fonts remain the base: four styles are
