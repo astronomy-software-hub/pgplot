@@ -1,0 +1,96 @@
+name: release
+
+# Push a version tag (v1.0.0) to build and publish a GitHub Release
+# with deb / rpm / txz / dmg packages.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libpng-dev libsdl2-dev libx11-dev libfreetype-dev rpm
+
+      - name: Tag matches VERSION
+        run: test "v$(tr -d '[:space:]' < VERSION)" = "${GITHUB_REF_NAME}"
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Package (DEB / RPM / TXZ)
+        run: |
+          cd build
+          cpack -G DEB
+          cpack -G RPM
+          cpack -G TXZ
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            build/*.deb
+            build/*.rpm
+            build/*.tar.xz
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install freetype sdl2
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Package (DMG / TXZ)
+        run: |
+          cd build
+          cpack -G DragNDrop
+          cpack -G TXZ
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            build/*.dmg
+            build/*.tar.xz
+          if-no-files-found: error
+
+  publish:
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            PGPLOT C11 rewrite ${GITHUB_REF_NAME}.
+
+            - Debian/Ubuntu: `sudo apt install ./libpgplot0_*.deb ./libpgplot-dev_*.deb`
+            - Fedora/openSUSE: `sudo rpm -ivh pgplot-*.x86_64.rpm`
+            - macOS: open the .dmg
+            - Anywhere: the .tar.xz archive (set LD_LIBRARY_PATH/PKG_CONFIG_PATH or install to /usr)
