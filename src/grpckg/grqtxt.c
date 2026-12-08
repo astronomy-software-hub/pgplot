@@ -130,7 +130,7 @@ void grqtxt_(const float *orient, const float *x0, const float *y0,
                     if (ly == -64)
                         break;
                     if (lx == -64) {
-                        visble = 0;
+                        /* pen up */
                     } else {
                         rlx = (float)(lx - xygrid[3]) * fntfac;
                         rly = (float)(ly - xygrid[1]) * fntfac + fntbas;
@@ -141,7 +141,6 @@ void grqtxt_(const float *orient, const float *x0, const float *y0,
                             if (rly > ygmax) ygmax = rly;
                             plot = 1;
                         }
-                        visble = 1;
                         lxlast = lx;
                         lylast = ly;
                     }
