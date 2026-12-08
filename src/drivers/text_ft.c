@@ -224,7 +224,7 @@ static FT_Face ft_face(int fi)
                 ftcap64[fi] = (float)ftface[fi]->glyph->metrics.height
                               / 64.0f;
             }
-            ftsize_face = -1;
+            ftsize_face = NULL;
         } else {
             ftface[fi] = NULL;
         }
