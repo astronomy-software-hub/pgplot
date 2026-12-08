@@ -9,7 +9,8 @@ add_custom_command(
   OUTPUT "${PGPLOT_FONT_DAT}" "${PGPLOT_FONT_GENC}"
   COMMAND ${CMAKE_COMMAND} -E make_directory
           "${CMAKE_CURRENT_BINARY_DIR}/font"
-  COMMAND pgpack "${PGPLOT_FONT_TXT}" "${PGPLOT_FONT_DAT}" "${PGPLOT_FONT_GENC}"
+  COMMAND ${CMAKE_C_CROSSCOMPILING_EMULATOR}
+          pgpack "${PGPLOT_FONT_TXT}" "${PGPLOT_FONT_DAT}" "${PGPLOT_FONT_GENC}"
   DEPENDS pgpack "${PGPLOT_FONT_TXT}"
   COMMENT "Packing Hershey font data"
   VERBATIM)
