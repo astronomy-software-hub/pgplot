@@ -9,6 +9,15 @@ A pure **C11 rewrite** of the PGPLOT graphics subroutine library, API-compatible
 
 No Fortran compiler or libgfortran runtime is needed anymore. Built with CMake, native on Linux and macOS.
 
+## Highlights
+
+- **Modern rendering on every raster surface** (PNG / PPM / SDL / XWINDOW): analytic-coverage anti-aliasing for strokes, exact polygon fills and subpixel-positioned, Lanczos-scaled text -- plot quality on par with matplotlib
+- **Multilingual UTF-8 text**: labels in Chinese, Japanese, Korean, Russian, Greek ... on one plot, with per-script fallback faces discovered automatically through fontconfig
+- **Flexible font customization**: font family, four per-style files, or a single all-purpose file -- one environment variable each
+- **Vector output**: PDF, PostScript and a /LATEX driver whose output LaTeX typesets directly (native fonts, `\rotatebox` labels)
+- **API compatible**: 110 `cpg*` functions plus the gfortran ABI -- existing C and Fortran programs relink unchanged
+- **The original's bugs fixed** while behaviour stays compatible (each fix is documented in the commit and docs)
+
 ## Status
 
 The core rewrite is complete and verified:
@@ -18,7 +27,7 @@ The core rewrite is complete and verified:
 | All 17 original Fortran demos (pgdemo1~17) link and run against the new library | All pass |
 | Per-opcode driver call counts vs original (`PGPLOT_DEBUG`) | 17/17 identical |
 | PostScript / PNG golden file comparison | Byte-identical (after normalizing date lines) |
-| Unit tests (string semantics / font data / dual-library comparison / native text) | CTest 4/4 |
+| Unit tests (string semantics / font data / dual-library comparison / native text) | CTest 5/6 (the sixth, pgmatch, needs a reference Fortran library that is optional) |
 
 See [docs/DESIGN.md](docs/DESIGN.md) (architecture and technical decisions) and [docs/devlog.md](docs/devlog.md) (development log).
 
@@ -231,18 +240,61 @@ installed family).  When the matched file has no real italic style
 drawn with a synthesized ~12 deg oblique so they stay distinct from
 fonts 1 and 2.
 
-Custom font files, most specific first:
+### Choosing a font family
+
+The default family is auto-detected at run time (Inter, then Noto
+Sans, then DejaVu Sans -- first one installed wins).  To use any
+family known to fontconfig:
+
+```sh
+PGPLOT_FONT_FAMILY="Noto Serif"  ./example_formulas /png
+PGPLOT_FONT_FAMILY="Liberation Sans" ./example_formulas /xwindow
+```
+
+![The same plot in three families](docs/images/font_families.png)
+
+### Custom font files (per style)
+
+For full control -- say a house font for regular text and a
+companion bold for titles -- point each `pgscf` style at its own
+file.  These override the family resolution:
 
 ```sh
 PGPLOT_FONT_REGULAR=/path/MyFont-Regular.otf     # pgscf 1
 PGPLOT_FONT_BOLD=/path/MyFont-Bold.otf           # pgscf 2
 PGPLOT_FONT_ITALIC=/path/MyFont-Italic.otf       # pgscf 3
 PGPLOT_FONT_BOLD_ITALIC=/path/MyFont-BoldItalic.otf  # pgscf 4
-PGPLOT_PNG_TTF=/path/OneFont.ttf                 # one file, all four
+./example_formulas /pdf
 ```
 
-Characters a driver cannot render natively (Greek letters, markers,
-PGPLOT escape markup, ...) fall back to Hershey strokes individually.
+A single file for all four styles works too:
+
+```sh
+PGPLOT_PNG_TTF=/path/OneFont.ttf ./example_line_plot /png
+```
+
+Precedence, most specific first: per-style files, then
+`PGPLOT_PNG_TTF`, then `PGPLOT_FONT_FAMILY`, then the auto-detected
+default, then built-in fallback paths.  (Historic note:
+`PGPLOT_FONT` is unrelated -- it selects the Hershey stroke font
+database used when characters fall back to strokes.)
+
+### Multilingual text (UTF-8)
+
+The native text path accepts full UTF-8: any codepoint the
+configured family covers is rendered through FreeType; scripts the
+family lacks (CJK, Cyrillic in a Latin-only face, ...) trigger an
+on-demand fallback face discovered through fontconfig charset
+matching (`fc-match ':charset=4E2D'`), so Chinese, Japanese and
+Korean render on the same plot as Latin, Greek and Cyrillic without
+any setup.  Characters with no glyph anywhere fall back to Hershey
+strokes individually.  Justification and centering use the real
+glyph advances.  (Complex-script shaping -- Arabic joining, RTL --
+is not implemented.)
+
+`example_multilang` renders one plot labelled in nine languages:
+
+![Multilingual labels](docs/images/multilang.png)
 
 ## Repository layout
 
