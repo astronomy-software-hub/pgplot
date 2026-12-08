@@ -49,7 +49,15 @@ static int ft_file_exists(const char *path)
     return 1;
 }
 
-/* Locate a font file for a PGPLOT font.
+/* Locate a font file for a PGPLOT font.  Customization chain:
+ *
+ *   1. per-style files  PGPLOT_FONT_REGULAR / _BOLD / _ITALIC /
+ *      _BOLD_ITALIC     -- one face per PGPLOT font number;
+ *   2. single file      PGPLOT_PNG_TTF        -- one file serves all;
+ *   3. family           PGPLOT_FONT_FAMILY    -- styles resolved by
+ *      fc-match as "<family><suffix>"; default family auto-detected
+ *      among Inter / Noto Sans / DejaVu Sans;
+ *   4. built-in static fallback paths (Inter, then DejaVu Sans).
  *
  * PGPLOT_PNG_TTF overrides everything (one file serves all four
  * fonts).  Otherwise the font family comes from PGPLOT_FONT_FAMILY
@@ -128,6 +136,11 @@ static const char *ft_font_file(int fi)
           "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
           NULL },
     };
+    static const char *const style_env[5] = {
+        NULL,
+        "PGPLOT_FONT_REGULAR", "PGPLOT_FONT_BOLD",
+        "PGPLOT_FONT_ITALIC", "PGPLOT_FONT_BOLD_ITALIC"
+    };
     const char *env = getenv("PGPLOT_PNG_TTF");
     const char *fam = ft_family();
     int i;
@@ -138,6 +151,15 @@ static const char *ft_font_file(int fi)
         return ftpath[fi][0] ? ftpath[fi] : NULL;
     ftpath_tried[fi] = 1;
 
+    /* Per-style files win over the single-file override: they say
+     * exactly which face plays which PGPLOT font. */
+    {
+        const char *sf = getenv(style_env[fi]);
+        if (sf && *sf && ft_file_exists(sf)) {
+            snprintf(ftpath[fi], sizeof ftpath[fi], "%s", sf);
+            return ftpath[fi];
+        }
+    }
     if (env && *env && ft_file_exists(env)) {
         snprintf(ftpath[fi], sizeof ftpath[fi], "%s", env);
         return ftpath[fi];

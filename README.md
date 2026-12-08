@@ -217,20 +217,32 @@ PGIMAG/PGGRAY cells).
 
 | `pgscf` | `/PDF`, `/PS`, `/LATEX` font | `/PNG`, `/PPM`, `/SDL`, `/XW` font (FreeType) |
 |---|---|---|
-| 1 normal | Helvetica | DejaVu Sans |
-| 2 roman | Times-Roman | DejaVu Sans Bold |
-| 3 italic | Times-Italic | DejaVu Sans Oblique |
-| 4 script | Times-BoldItalic (the standard 14 fonts have no script face) | DejaVu Sans Bold Oblique |
+| 1 normal | Helvetica | family regular |
+| 2 roman | Times-Roman | family bold |
+| 3 italic | Times-Italic | family italic |
+| 4 script | Times-BoldItalic (the standard 14 fonts have no script face) | family bold italic |
 
-The raster drivers locate DejaVu faces through `fc-match` with static
-path fallbacks; the default family matches matplotlib's default.  When
-the matched file has no real italic style (for example DejaVu Oblique
-is not installed), fonts 3 and 4 are drawn with a synthesized ~12°
-oblique so they stay distinct from fonts 1 and 2.
-`PGPLOT_PNG_TTF` points them at a specific TrueType file (one file
-serves all four styles). Characters a driver cannot render
-natively (Greek letters, markers, PGPLOT escape markup, ...) fall back
-to Hershey strokes individually.
+The raster drivers resolve the four styles of one font family through
+`fc-match` with static path fallbacks.  The default family is
+**Inter** (wide, modern; auto-detected among Inter / Noto Sans /
+DejaVu Sans); switch it with `PGPLOT_FONT_FAMILY="Noto Serif"` (any
+installed family).  When the matched file has no real italic style
+(for example DejaVu Oblique is not installed), fonts 3 and 4 are
+drawn with a synthesized ~12 deg oblique so they stay distinct from
+fonts 1 and 2.
+
+Custom font files, most specific first:
+
+```sh
+PGPLOT_FONT_REGULAR=/path/MyFont-Regular.otf     # pgscf 1
+PGPLOT_FONT_BOLD=/path/MyFont-Bold.otf           # pgscf 2
+PGPLOT_FONT_ITALIC=/path/MyFont-Italic.otf       # pgscf 3
+PGPLOT_FONT_BOLD_ITALIC=/path/MyFont-BoldItalic.otf  # pgscf 4
+PGPLOT_PNG_TTF=/path/OneFont.ttf                 # one file, all four
+```
+
+Characters a driver cannot render natively (Greek letters, markers,
+PGPLOT escape markup, ...) fall back to Hershey strokes individually.
 
 ## Repository layout
 
