@@ -17,10 +17,6 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
                     const int *j2, const float *a1, const float *a2,
                     const float pa[], const int *minind, const int *maxind,
                     const int *mode);
-static void grimg3_(const float a[], const int *idim, const int *jdim,
-                    const int *i1, const int *i2, const int *j1,
-                    const int *j2, const float *black, const float *white,
-                    const float pa[], const int *mode);
 
 /* GRGRAY: transfer-function grayscale (port of src/grgray.f). */
 void grgray_(const float a[], const int *idim, const int *jdim,
@@ -29,7 +25,7 @@ void grgray_(const float a[], const int *idim, const int *jdim,
              const int *minind, const int *maxind, const int *itrans)
 {
     float frac;
-    int la, lb, i, j, ibfin, iran;
+    int la, lb, ibfin, iran;
     int ial[256], iah[256], ia1, ia2;
     float xa[256], xb[256], ya[256], yb[256];
     /* Simplified: use grimg1/2/3 dispatch like grimg0 but with transfer */
@@ -75,7 +71,6 @@ static void grimg1_(const float a[], const int *idim, const int *jdim,
     int nxp, nyp, ii;
     float fac, av, sfac = 65000.0f, sfacl;
     int i, j, iv;
-    const int zero = 0;
 
     nxp = *i2 - *i1 + 1;
     nyp = *j2 - *j1 + 1;
@@ -282,21 +277,6 @@ static void grimg2_(const float a[], const int *idim, const int *jdim,
     }
 }
 
-/* GRIMG3: dump transfer function (grey-scale via line strokes). */
-static void grimg3_(const float a[], const int *idim, const int *jdim,
-                    const int *i1, const int *i2, const int *j1,
-                    const int *j2, const float *black, const float *white,
-                    const float pa[], const int *mode)
-{
-    /* This is the grey-scale dump via line strokes; it's very device-
-     * independent. The full algorithm uses a random-number sequence.
-     * For the C port, we implement a simplified version: draw individual
-     * dot/line strokes per pixel. */
-    (void)a; (void)idim; (void)jdim; (void)i1; (void)i2; (void)j1;
-    (void)j2; (void)black; (void)white; (void)pa; (void)mode;
-    /* TODO: full grimg3 port if needed by demos */
-}
-
 /* GRPIXL: draw pixel array via point/rect/pixel primitives. */
 void grpixl_(const int ia[], const int *idim, const int *jdim,
              const int *i1, const int *i2, const int *j1, const int *j2,
@@ -307,9 +287,6 @@ void grpixl_(const int ia[], const int *idim, const int *jdim,
      * The full grpixl.f selects based on device capabilities. */
     int i, j, icol, lstcol;
     float yb, yt;
-    const float *z = ia; /* int array accessed via float* for grsci */
-
-    (void)z;
     if (GRCIDE < 1)
         return;
     pgqci_(&icol);
