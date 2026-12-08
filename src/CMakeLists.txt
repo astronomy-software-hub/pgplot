@@ -16,7 +16,8 @@ add_custom_command(
 add_custom_target(pgplot_font_data DEPENDS "${PGPLOT_FONT_DAT}"
                                            "${PGPLOT_FONT_GENC}")
 install(FILES "${PGPLOT_FONT_DAT}"
-        DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot")
+        DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot"
+        COMPONENT runtime)
 
 set_source_files_properties("${PGPLOT_FONT_GENC}" PROPERTIES GENERATED TRUE)
 
@@ -227,7 +228,8 @@ if(PGPLOT_BUILD_SHARED)
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PGPLOT_SOVERSION})
   target_link_libraries(pgplot PRIVATE ${PGPLOT_LINK_LIBS})
-  install(TARGETS pgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+  install(TARGETS pgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+          COMPONENT runtime)
 endif()
 
 if(PGPLOT_BUILD_STATIC)
@@ -236,11 +238,13 @@ if(PGPLOT_BUILD_STATIC)
     OUTPUT_NAME pgplot
     CLEAN_DIRECT_OUTPUT 1)
   target_link_libraries(pgplot_static PRIVATE ${PGPLOT_LINK_LIBS})
-  install(TARGETS pgplot_static ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+  install(TARGETS pgplot_static ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+          COMPONENT dev)
 endif()
 
 # Public headers only (internal state headers live alongside in
 # include/pgplot/ but are NOT installed).
 install(FILES "${PROJECT_SOURCE_DIR}/include/pgplot/driver.h"
               "${PROJECT_SOURCE_DIR}/include/pgplot/cpgplot.h"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/pgplot")
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/pgplot"
+        COMPONENT dev)
