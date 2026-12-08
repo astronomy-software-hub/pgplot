@@ -49,30 +49,87 @@ static int ft_file_exists(const char *path)
     return 1;
 }
 
-/* Locate a font file for a PGPLOT font.  PGPLOT_PNG_TTF overrides
- * everything (one file serves all four fonts); otherwise fc-match,
- * then the common DejaVu install paths.  The default family is DejaVu
- * Sans -- the same as matplotlib's default -- so plots look alike:
- * 1 normal -> Sans, 2 roman duplex -> Sans Bold,
- * 3 italic -> Sans Oblique, 4 gothic english -> Sans Bold Oblique. */
+/* Locate a font file for a PGPLOT font.
+ *
+ * PGPLOT_PNG_TTF overrides everything (one file serves all four
+ * fonts).  Otherwise the font family comes from PGPLOT_FONT_FAMILY
+ * (default: Inter -- a wide, modern face) and each of the four styles
+ * is resolved through fc-match as "<family><style-suffix>":
+ *   1 normal -> family,          2 roman duplex -> family:bold,
+ *   3 italic  -> family:italic,  4 gothic -> family:bold:italic.
+ * If fc-match is unavailable or the family is not installed, the
+ * built-in DejaVu Sans paths are the last resort (the family name is
+ * matched exactly by fc-match; a typo falls back to DejaVu too). */
+static const char *ft_family(void)
+{
+    static char fam[128];
+    static int tried = 0;
+    const char *env;
+
+    if (!tried) {
+        tried = 1;
+        fam[0] = '\0';
+        env = getenv("PGPLOT_FONT_FAMILY");
+        if (env && *env && strlen(env) < sizeof fam) {
+            snprintf(fam, sizeof fam, "%s", env);
+            return fam;
+        }
+        /* Pick the first installed candidate among the curated
+         * defaults. */
+        {
+            static const char *const cands[] = {
+                "Inter", "Noto Sans", "DejaVu Sans"
+            };
+            size_t k;
+            for (k = 0; k < sizeof cands / sizeof cands[0]; k++) {
+                char cmd[600], out[512];
+                FILE *p;
+                snprintf(cmd, sizeof cmd,
+                         "fc-match -f '%%{file}' '%s' 2>/dev/null",
+                         cands[k]);
+                p = popen(cmd, "r");
+                if (p != NULL) {
+                    int ok = 0;
+                    if (fgets(out, sizeof out, p) != NULL) {
+                        size_t l = strlen(out);
+                        while (l > 0 && (out[l - 1] == '\n' ||
+                                         out[l - 1] == '\r'))
+                            out[--l] = '\0';
+                        ok = l > 0 && ft_file_exists(out);
+                    }
+                    pclose(p);
+                    if (ok) {
+                        snprintf(fam, sizeof fam, "%s", cands[k]);
+                        return fam;
+                    }
+                }
+            }
+        }
+        snprintf(fam, sizeof fam, "DejaVu Sans");
+    }
+    return fam;
+}
+
 static const char *ft_font_file(int fi)
 {
-    static const char *const fcquery[5] = {
-        NULL, "DejaVu Sans", "DejaVu Sans:bold",
-        "DejaVu Sans:oblique", "DejaVu Sans:bold:oblique"
+    static const char *const fcsuffix[5] = {
+        NULL, "", ":bold", ":italic", ":bold:italic"
     };
     static const char *const fallback[5][3] = {
         { NULL, NULL, NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSans.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSans-Oblique.ttf", NULL },
-        { "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
-          "/usr/share/fonts/dejavu/DejaVuSans-BoldOblique.ttf", NULL },
+        { "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", NULL },
+        { "/usr/share/fonts/opentype/inter/Inter-Bold.otf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", NULL },
+        { "/usr/share/fonts/opentype/inter/Inter-Italic.otf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+          NULL },
+        { "/usr/share/fonts/opentype/inter/Inter-BoldItalic.otf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
+          NULL },
     };
     const char *env = getenv("PGPLOT_PNG_TTF");
+    const char *fam = ft_family();
     int i;
 
     if (fi < 1 || fi > 4)
@@ -85,11 +142,12 @@ static const char *ft_font_file(int fi)
         snprintf(ftpath[fi], sizeof ftpath[fi], "%s", env);
         return ftpath[fi];
     }
-    if (fcquery[fi] != NULL) {
-        char cmd[600];
+    if (fcsuffix[fi] != NULL && fam[0]) {
+        char cmd[600], query[256];
         FILE *p;
+        snprintf(query, sizeof query, "%s%s", fam, fcsuffix[fi]);
         snprintf(cmd, sizeof cmd,
-                 "fc-match -f '%%{file}' '%s' 2>/dev/null", fcquery[fi]);
+                 "fc-match -f '%%{file}' '%s' 2>/dev/null", query);
         p = popen(cmd, "r");
         if (p != NULL) {
             if (fgets(ftpath[fi], sizeof ftpath[fi], p) != NULL) {
