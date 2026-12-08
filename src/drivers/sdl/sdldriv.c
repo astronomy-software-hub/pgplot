@@ -116,6 +116,12 @@ static void sdl_drv_init(void)
         return;
     sdl_first = 0;
     memset(sdl_devs, 0, sizeof(sdl_devs));
+    /* SDL_Init installs SIGINT/SIGTERM handlers by default and turns
+     * Ctrl+C into an SDL_QUIT event.  Only an SDL client that pumps
+     * events would ever see it, but PGPLOT runs inside a host program
+     * whose Ctrl+C must terminate it (as it does with every non-SDL
+     * device).  Keep the process's signal dispositions untouched. */
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         sdl_video_init = 0;
         return;
@@ -487,7 +493,6 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     int i;
 
     (void)mode;
-    sdl_drv_init();
 
     if (*ifunc >= 8 && *ifunc <= 31 && sdl_active >= 0)
         dev = sdl_devs[sdl_active];
@@ -563,6 +568,12 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
     case 9: { /* Open workstation */
         int devnum = -1;
         sdl_dev_t *newdev;
+        /* Initialise SDL only when this driver is actually selected.
+         * Device-type lookup (GRDTYP) probes every registered driver
+         * with opcodes 0 and 1, so initialising at the top of this
+         * function would drag SDL (and its process-wide side effects)
+         * into plots that use a different device, e.g. /XWINDOW. */
+        sdl_drv_init();
         for (i = 0; i < SDL_DRV_MAXDEV; i++) {
             if (sdl_devs[i] == NULL) { devnum = i; break; }
         }

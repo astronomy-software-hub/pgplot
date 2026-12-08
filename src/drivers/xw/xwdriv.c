@@ -516,16 +516,21 @@ static void xw_begin_picture(xw_dev *dev, int w, int h)
     if (h < 1) h = XW_DEF_HEIGHT;
     dev->rc.dpi = XW_BASE_DPI * ((float)w / (float)XW_BASE_WIDTH);
     pnr_set_lw_units(&dev->rc, 1);
-    if (w != dev->w || h != dev->h || dev->rc.px == NULL) {
-        if (!pnr_set_size(&dev->rc, w, h))
-            return;
+    /* GRBPIC starts a new page: the retained engine buffer must be
+     * cleared to the background colour, exactly as the server-backed
+     * original erased the window.  pnr_set_size both resizes and
+     * clears, so calling it on every page (not only when the size
+     * changes) is what keeps successive pages from accumulating. */
+    if (!pnr_set_size(&dev->rc, w, h))
+        return;
+    if (w != dev->w || h != dev->h) {
         dev->w = w;
         dev->h = h;
         XResizeWindow(dev->display, dev->window, (unsigned)dev->w,
                       (unsigned)dev->h);
     }
     dev->npages++;
-    /* The engine cleared to background; show the frame right away. */
+    /* Show the cleared frame right away. */
     xw_update(dev);
 }
 

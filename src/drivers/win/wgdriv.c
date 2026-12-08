@@ -518,9 +518,13 @@ static void wg_begin_picture(wg_dev *dev, int w, int h)
     if (h < 1) h = WG_DEF_HEIGHT;
     dev->rc.dpi = WG_BASE_DPI * ((float)w / (float)WG_BASE_WIDTH);
     pnr_set_lw_units(&dev->rc, 1);
-    if (w != dev->w || h != dev->h || dev->rc.px == NULL) {
-        if (!pnr_set_size(&dev->rc, w, h))
-            return;
+    /* GRBPIC starts a new page: clear the retained engine buffer.  A
+     * size-checked pnr_set_size would leave the previous page's pixels
+     * in place whenever the dimensions did not change, so successive
+     * pages would draw on top of each other. */
+    if (!pnr_set_size(&dev->rc, w, h))
+        return;
+    if (w != dev->w || h != dev->h) {
         if (dev->hwnd != NULL) {
             RECT frame;
             frame.left = 0;
@@ -537,7 +541,7 @@ static void wg_begin_picture(wg_dev *dev, int w, int h)
         dev->h = h;
     }
     dev->npages++;
-    /* The engine cleared to background; show the frame right away. */
+    /* Show the cleared frame right away. */
     wg_update(dev);
     wg_pump(dev);
 }
