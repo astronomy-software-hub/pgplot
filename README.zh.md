@@ -217,11 +217,14 @@ export PGPLOT_NATIVE_TEXT=1
 `PGPLOT_NATIVE_TEXT=0`（或 `NO`）可显式改回 Hershey 笔画。`/LATEX` 的旋转标
 签使用 `\rotatebox`，含图像/旋转文字的文档需加载 `\usepackage{graphicx}`
 （PGIMAG/PGGRAY 还需 `\usepackage{xcolor}`）。栅格驱动通
-过 `fc-match` 定位 DejaVu Sans 字体家族（与 matplotlib 默认一致：1 正体、
-2 粗体、3 斜体、4 粗斜体；含静态路径后备），`PGPLOT_PNG_TTF` 可指定具体
-TrueType 文件（一个文件服务四种字体）；若匹配到的字库没有真正的斜体
-（例如系统未安装 DejaVu Oblique），字体 3/4 会合成约 12° 倾斜，避免与
-字体 1/2 看起来完全相同；驱动无法原生绘制的字符（希腊字母、标记符号、
+过 `fc-match` 解析字体家族的四种样式（正体/粗体/斜体/粗斜体；含静态路径
+后备）。默认家族 **Inter**（宽字面、现代；自动在 Inter / Noto Sans /
+DejaVu Sans 中探测已安装者），可用 `PGPLOT_FONT_FAMILY="Noto Serif"` 切
+换为任意已安装家族。自定义字体文件（按优先级从高到低）：
+`PGPLOT_FONT_REGULAR/_BOLD/_ITALIC/_BOLD_ITALIC` 为四种样式分别指定文
+件；`PGPLOT_PNG_TTF` 指定单个文件服务全部样式；若匹配到的字库没有真正
+的斜体（例如系统未安装 DejaVu Oblique），字体 3/4 会合成约 12° 倾斜，
+避免与字体 1/2 看起来完全相同；驱动无法原生绘制的字符（希腊字母、标记符号、
 PGPLOT 转义标记等）逐字回退到 Hershey 笔画。
 
 ## 目录结构

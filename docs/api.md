@@ -439,7 +439,9 @@ protocol, are documented in `include/pgplot/driver.h` and
 | `PGPLOT_SDL_REPLAY_SS` | supersampling factor 1–4 for the SDL resize replay (default 1, speed first) |
 | `PGPLOT_SDL_VSYNC` | `0`/`NO` disables the SDL vblank wait (default vsync on) |
 | `PGPLOT_PNG_AA` | `/PNG` renderer: `0`/`1` restores the legacy indexed-palette output (anti-aliased RGBA is the default) |
-| `PGPLOT_PNG_TTF` | TrueType file for `/PNG` native text (one file serves all four styles; default: DejaVu via `fc-match`) |
+| `PGPLOT_FONT_FAMILY` | native-text font family for the raster drivers (default: Inter, auto-detected; any installed family name) |
+| `PGPLOT_FONT_REGULAR`/`_BOLD`/`_ITALIC`/`_BOLD_ITALIC` | per-style TrueType files (pgscf 1/2/3/4); override the family |
+| `PGPLOT_PNG_TTF` | single TrueType file serving all four styles (below the per-style vars) |
 | `PGPLOT_PNG_WIDTH`/`HEIGHT` | `/PNG` logical size in pixels (default 1700x1360; dpi follows the width, physical width stays 10 in) |
 | `PGPLOT_LATEX_IMAGE` | `/LATEX` image mode: unset/`1`/`vector` draws PGIMAG/PGGRAY as vector colour cells (needs `xcolor`); `raster` embeds a PNG (needs `graphicx`); `0` restores the two-colour behaviour that omits images |
 | `PGPLOT_LATEX_MAXRECTS` | vector-cell budget for `/LATEX` images (default 18000; lower = coarser, higher = more TeX memory) |
