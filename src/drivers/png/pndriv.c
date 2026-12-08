@@ -671,7 +671,8 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             return;
         if (rbuf[6] != 0.0f) {
             float adv, asc, desc;
-            if (!pgt_ft_glyph_metrics(nintf_(rbuf[4]), nintf_(rbuf[5]),
+            if (!pgt_ft_glyph_metrics(nintf_(rbuf[4]),
+                                       (unsigned long)nintf_(rbuf[5]),
                                       rbuf[3], &adv, &asc, &desc))
                 return;
             rbuf[0] = adv;
@@ -682,7 +683,7 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         }
         {
             float adv = pgt_ft_draw_glyph(&dev->rc, nintf_(rbuf[4]),
-                                          nintf_(rbuf[5]),
+                                          (unsigned long)nintf_(rbuf[5]),
                                           rbuf[0], rbuf[1], rbuf[2],
                                           rbuf[3]);
             if (adv <= 0.0f)

@@ -145,9 +145,8 @@ void grtext_(const int *center, const float *orient, const int *absxy,
         }
 
         last_native = 0;
-        if (native_text && list[i - 1] > 0 &&
-            codes[i - 1] >= 32 && codes[i - 1] <= 126 &&
-            fonts[i - 1] >= 1 && fonts[i - 1] <= 4) {
+        if (native_text && list[i - 1] >= 0 &&
+            codes[i - 1] >= 32 && fonts[i - 1] >= 1 && fonts[i - 1] <= 4) {
             int nbuf2 = 0, lchr2 = 0;
             char dummy[4];
             /* The native glyph origin must include the super/subscript

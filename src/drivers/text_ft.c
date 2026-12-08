@@ -16,8 +16,17 @@ static int ftlib_state = -1;        /* -1 untried, 0 failed, 1 ready */
 static int ftface_tried[5];
 static float ftcap64[5];            /* measured cap height at 64 px */
 static int ftface_italic[5];        /* face has a real italic style */
-static int ftsize_face = -1;
+static FT_Face ftsize_face;         /* last face the size was set on */
 static int ftsize_px = -1;
+
+/* Fallback faces for codepoints the family lacks (CJK, Cyrillic in a
+ * Latin-only face, ...), discovered on demand through fontconfig
+ * charset matching: fc-match ':charset=4E2D' returns a face with
+ * U+4E2D. */
+#define FT_FB_MAX 8
+static FT_Face ftfb[FT_FB_MAX];
+static float ftcap64_fb[FT_FB_MAX];
+static int ftfb_n = 0;
 static char ftpath[5][512];
 static int ftpath_tried[5];
 
@@ -223,15 +232,68 @@ static FT_Face ft_face(int fi)
     return ftface[fi];
 }
 
-static int ft_set_size(FT_Face face, int fi, int px)
+static int ft_set_size(FT_Face face, int px)
 {
-    if (ftsize_face == fi && ftsize_px == px)
+    if (ftsize_face == face && ftsize_px == px)
         return 0;
     if (FT_Set_Pixel_Sizes(face, 0, (FT_UInt)px) != 0)
         return -1;
-    ftsize_face = fi;
+    ftsize_face = face;
     ftsize_px = px;
     return 0;
+}
+
+/* Cap-height-at-64px measurement for whichever face is selected. */
+static float ft_cap64(FT_Face face, int fi)
+{
+    int k;
+    if (face == ftface[fi])
+        return ftcap64[fi] > 1.0f ? ftcap64[fi] : 46.0f;
+    for (k = 0; k < ftfb_n; k++)
+        if (face == ftfb[k])
+            return ftcap64_fb[k] > 1.0f ? ftcap64_fb[k] : 46.0f;
+    return 46.0f;
+}
+
+/* Select a face that actually covers the codepoint. */
+static FT_Face ft_face_for_cp(int fi, unsigned long cp)
+{
+    FT_Face f = ft_face(fi);
+    int k;
+
+    if (f != NULL && FT_Get_Char_Index(f, cp) != 0)
+        return f;
+    for (k = 0; k < ftfb_n; k++)
+        if (FT_Get_Char_Index(ftfb[k], cp) != 0)
+            return ftfb[k];
+    if (ftfb_n < FT_FB_MAX && pgt_ft_ready()) {
+        char cmd[600], out[512];
+        FILE *p;
+        snprintf(cmd, sizeof cmd,
+                 "fc-match -f '%%{file}' ':charset=%lX' 2>/dev/null", cp);
+        p = popen(cmd, "r");
+        if (p != NULL) {
+            int ok = 0;
+            if (fgets(out, sizeof out, p) != NULL) {
+                size_t l = strlen(out);
+                while (l > 0 && (out[l - 1] == '\n' || out[l - 1] == '\r'))
+                    out[--l] = '\0';
+                ok = l > 0 && ft_file_exists(out);
+            }
+            pclose(p);
+            if (ok && FT_New_Face(ftlib, out, 0, &ftfb[ftfb_n]) == 0 &&
+                FT_Get_Char_Index(ftfb[ftfb_n], cp) != 0) {
+                if (FT_Set_Pixel_Sizes(ftfb[ftfb_n], 0, 64) == 0 &&
+                    FT_Load_Char(ftfb[ftfb_n], 'H',
+                                 FT_LOAD_NO_BITMAP) == 0)
+                    ftcap64_fb[ftfb_n] =
+                        (float)ftfb[ftfb_n]->glyph->metrics.height / 64.0f;
+                ftfb_n++;
+                return ftfb[ftfb_n - 1];
+            }
+        }
+    }
+    return f;   /* no coverage anywhere: caller reports failure */
 }
 
 static void ft_blend(pnr_ctx *c, FT_GlyphSlot slot,
@@ -281,8 +343,9 @@ static void ft_blend_int(pnr_ctx *c, FT_GlyphSlot slot,
     }
 }
 
-int pgt_ft_glyph_metrics(int font, int code, float cap_height_px,
-                         float *adv, float *asc, float *desc)
+int pgt_ft_glyph_metrics(int font, unsigned long cp,
+                         float cap_height_px, float *adv, float *asc,
+                         float *desc)
 {
     FT_Face face;
     int sizepx;
@@ -291,19 +354,19 @@ int pgt_ft_glyph_metrics(int font, int code, float cap_height_px,
     if (adv) *adv = 0.0f;
     if (asc) *asc = 0.0f;
     if (desc) *desc = 0.0f;
-    if (code < 32 || code > 126 || cap_height_px <= 0.0f)
+    if (cp < 32 || cap_height_px <= 0.0f)
         return 0;
-    face = ft_face(font);
-    if (face == NULL)
+    face = ft_face_for_cp(font, cp);
+    if (face == NULL || FT_Get_Char_Index(face, cp) == 0)
         return 0;
-    cap64 = ftcap64[font] > 1.0f ? ftcap64[font] : 46.0f;
+    cap64 = ft_cap64(face, font);
     sizepx = (int)(cap_height_px * 64.0f / cap64 + 0.5f);
     if (sizepx < 4) sizepx = 4;
     if (sizepx > 1024) sizepx = 1024;
-    if (ft_set_size(face, font, sizepx) != 0)
+    if (ft_set_size(face, sizepx) != 0)
         return 0;
     FT_Set_Transform(face, NULL, NULL);
-    if (FT_Load_Char(face, code, FT_LOAD_NO_BITMAP) != 0)
+    if (FT_Load_Char(face, cp, FT_LOAD_NO_BITMAP) != 0)
         return 0;
     if (adv) *adv = (float)(face->glyph->advance.x / 64.0);
     if (asc) *asc = (float)(face->size->metrics.ascender / 64.0);
@@ -311,7 +374,7 @@ int pgt_ft_glyph_metrics(int font, int code, float cap_height_px,
     return 1;
 }
 
-float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
+float pgt_ft_draw_glyph(pnr_ctx *c, int font, unsigned long cp,
                         float x, float y, float orient_deg,
                         float cap_height_px)
 {
@@ -322,13 +385,13 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
     float cap64, adv, ix, iy;
     int sizepx, ss = pnr_ss(c);
 
-    if (c == NULL || c->px == NULL || code < 32 || code > 126 ||
+    if (c == NULL || c->px == NULL || cp < 32 ||
         cap_height_px <= 0.0f)
         return 0.0f;
-    face = ft_face(font);
-    if (face == NULL)
+    face = ft_face_for_cp(font, cp);
+    if (face == NULL || FT_Get_Char_Index(face, cp) == 0)
         return 0.0f;
-    cap64 = ftcap64[font] > 1.0f ? ftcap64[font] : 46.0f;
+    cap64 = ft_cap64(face, font);
     sizepx = (int)(cap_height_px * 64.0f / cap64 + 0.5f);
     if (ss > 1) {
         /* Supersampled text: render the outline at the internal
@@ -340,7 +403,7 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
     }
     if (sizepx < 4) sizepx = 4;
     if (sizepx > 4096) sizepx = 4096;
-    if (ft_set_size(face, font, sizepx) != 0)
+    if (ft_set_size(face, sizepx) != 0)
         return 0.0f;
     rad = orient_deg * (double)(3.14159265359 / 180.0);
     {
@@ -363,7 +426,7 @@ float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
     delta.x = (FT_Pos)((ix - floorf(ix)) * 64.0);
     delta.y = (FT_Pos)((iy - floorf(iy)) * 64.0);
     FT_Set_Transform(face, &m, &delta);
-    if (FT_Load_Char(face, code,
+    if (FT_Load_Char(face, cp,
                      ss > 1 ? (FT_LOAD_RENDER | FT_LOAD_NO_HINTING)
                             : FT_LOAD_RENDER) != 0)
         return 0.0f;

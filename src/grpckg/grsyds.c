@@ -46,6 +46,31 @@ static void grsyds_core(int symbol[], int *nsymbs, const char *text,
             ch = 32;
         if (ch > 303)
             ch = 32;
+        if (ch >= 0xC2 && ch <= 0xF4) { /* UTF-8 lead byte: decode the
+                                         * codepoint; the native text
+                                         * path renders it via FreeType
+                                         * (Hershey has no glyph, so
+                                         * the entry carries symbol 0 =
+                                         * undefined). */
+            int ncont = ch >= 0xF0 ? 3 : (ch >= 0xE0 ? 2 : 1);
+            unsigned long cp = 0;
+            int k, ok = j + ncont <= lentxt;
+            for (k = 1; ok && k <= ncont; k++)
+                if (((unsigned char)t[j - 1 + k] & 0xC0) != 0x80)
+                    ok = 0;
+            if (!ok)
+                continue;          /* malformed sequence: skip byte */
+            cp = (unsigned long)ch &
+                 (ncont == 1 ? 0x1Fu : ncont == 2 ? 0x0Fu : 0x07u);
+            for (k = 1; k <= ncont; k++)
+                cp = (cp << 6) |
+                     (unsigned long)((unsigned char)t[j - 1 + k] & 0x3F);
+            j += ncont;
+            if (cp < 0x80)
+                continue;
+            put_sym(symbol, nsymbs, codes, fonts, ifont, 0, (int)cp);
+            continue;
+        }
         if (ch == 92) { /* backslash */
             if (lentxt - j >= 1) {
                 char nxt = t[j];

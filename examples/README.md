@@ -17,6 +17,7 @@ default), or disable with `-DPGPLOT_BUILD_EXAMPLES=OFF`.
 | `example_histogram` | `cpghist` + `cpgerrb` — histogram with Poisson error bars |
 | `example_showcase` | high-detail composite: Mandelbrot escape-time map (`cpgimag`, 225-step rainbow) + 30 `cpgcont` levels + escape-orbit polyline + `cpgwedg` |
 | `example_formulas` | TeX-style markup in labels: greek letters, super/subscripts, inline fonts — a damped oscillation with its formula in the title |
+| `example_multilang` | UTF-8 text: labels in English, Spanish, German, French, Russian, Greek, Chinese, Japanese and Korean on one plot (fontconfig-discovered fallback faces) |
 | `example_fonts` | `cpgscf` — the four built-in font styles and inline font escapes |
 | `example_window` | `cpgcurs` — interactive marker placement on `/sdl` |
 | `example_input` | `cpgband` + `cpgcurs` — all eight rubber-band modes, mouse-button aliases (`A`/`D`/`X`), and keyboard commands (`0`-`7`, `p`, `c`, `h`, `q`) |

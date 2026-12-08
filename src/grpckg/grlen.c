@@ -46,9 +46,8 @@ void grlen_(const char *string, float *d, int string_len)
             }
             continue;
         }
-        if (native_text && list[i - 1] > 0 &&
-            codes[i - 1] >= 32 && codes[i - 1] <= 126 &&
-            fonts[i - 1] >= 1 && fonts[i - 1] <= 4) {
+        if (native_text && list[i - 1] >= 0 &&
+            codes[i - 1] >= 32 && fonts[i - 1] >= 1 && fonts[i - 1] <= 4) {
             float rb[7];
             int nb = 0, lc = 0;
             char dummy[4];
