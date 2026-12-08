@@ -105,7 +105,6 @@ static int sdl_hold = -1;   /* linger on close; -1 = not yet read */
 
 static void sdl_drv_init(void)
 {
-    int i;
     if (!sdl_first)
         return;
     sdl_first = 0;
@@ -335,13 +334,6 @@ static sdl_ev *sdl_rec_add(sdl_dev_t *dev, int type)
     memset(e, 0, sizeof(*e));
     e->type = type;
     return e;
-}
-
-static void sdl_rec_copy(sdl_ev *e, const void *src, size_t n)
-{
-    e->data = malloc(n);
-    if (e->data != NULL)
-        memcpy(e->data, src, n);
 }
 
 /* Re-rasterise the recorded picture at the current window size. */

@@ -494,7 +494,7 @@ static inline const unsigned char *pnr_output(pnr_ctx *c)
     const int radius = 3 * ss;
     float *wx;
     float *acc;
-    int ox, oy, k, ch;
+    int ox, oy, k;
 
     if (ss <= 1 || c->px == NULL)
         return c->px;

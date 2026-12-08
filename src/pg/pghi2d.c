@@ -69,7 +69,7 @@ void pghi2d_(const float data[], const int *nxv, const int *nyv,
                 if (vplot) {
                     if (!pendow) {
                         if (first) {
-                            float mx = ynwas, my;
+                            float mx = ynwas;
                             (void)mx;
                             grmova_(&xnwas, &(float){vto > cbias ? vto
                                                             : cbias});

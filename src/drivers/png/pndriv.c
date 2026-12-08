@@ -150,16 +150,6 @@ static void pn_env_size(int *w, int *h)
     }
 }
 
-static void pn_set_crep(pn_device *dev, int idx, pn_color_comp r,
-                        pn_color_comp g, pn_color_comp b)
-{
-    if (idx < 0 || idx >= PN_NCOLORS)
-        return;
-    dev->rc.ctable[idx * 3 + 0] = r;
-    dev->rc.ctable[idx * 3 + 1] = g;
-    dev->rc.ctable[idx * 3 + 2] = b;
-}
-
 static void pn_get_crep(pn_device *dev, int idx, pn_color_comp *r,
                         pn_color_comp *g, pn_color_comp *b)
 {

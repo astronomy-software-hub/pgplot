@@ -37,7 +37,7 @@ void pgbox_(const char *xopt, const float *xtick, const int *nxsub,
     int xopta, xoptb, xoptc, xoptg, xoptn, xoptm, xoptt, xopts;
     int yopta, yoptb, yoptc, yoptg, yoptn, yoptm, yoptt, yopts;
     int xopti, yopti, yoptv, xoptl, yoptl, xoptp, yoptp;
-    int irange_, major, xoptls, yoptls;
+    int major, xoptls, yoptls;
     float utab[9];
     int i, i1, i2, j, nc, np, nv, ki, clip;
     int nsubx, nsuby, jmax, xnform, ynform;

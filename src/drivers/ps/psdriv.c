@@ -198,10 +198,9 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
 {
     char instr[258], msg[160];
     int i0, j0, i1, j1, l, ll, i, k, kmax, n, rgb[3];
-    int high, low, ci, posn, lu, ld;
+    int high, low, ci, posn;
     int bb1, bb2, bb3, bb4;
     float bbxmin, bbxmax, bbymin, bbymax;
-    char suser[21], sdate[21];
 
     switch (*ifunc) {
 
@@ -857,8 +856,8 @@ void psdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
                 ps_mfac = rbuf[3];
                 {
                     char line[32];
-                    int ml = snprintf(line, sizeof(line), "%10.3f def",
-                                      ps_mfac);
+                    snprintf(line, sizeof(line), "%10.3f def",
+                             ps_mfac);
                     /* '/MFAC ' + F10.3 + ' def' padded to 24, as the
                      * original's internal WRITE pads INSTR with blanks. */
                     char full[32];

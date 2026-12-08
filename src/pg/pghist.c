@@ -274,6 +274,18 @@ void pgbin_(const int *nbin, const float x[], const float data[],
     pgebuf_();
 }
 
+/* Statement-function equivalents of pgvect.f.  Plain C helpers: the
+ * nested-function form is a GCC extension that Apple clang rejects. */
+static float pgv_xf(const float tr[], int i, int j)
+{
+    return tr[0] + tr[1] * i + tr[2] * j;
+}
+
+static float pgv_yf(const float tr[], int i, int j)
+{
+    return tr[3] + tr[4] * i + tr[5] * j;
+}
+
 void pgvect_(const float a[], const float b[], const int *idim,
              const int *jdim, const int *i1, const int *i2,
              const int *j1, const int *j2, const float *c,
@@ -282,9 +294,6 @@ void pgvect_(const float a[], const float b[], const int *idim,
     int i, j;
     float x, y, x1, y1, x2, y2;
     float cc = *c;
-    /* statement functions */
-    float xf(int i, int j) { return tr[0] + tr[1] * i + tr[2] * j; }
-    float yf(int i, int j) { return tr[3] + tr[4] * i + tr[5] * j; }
     (void)x; (void)y;
 
     if (*i1 < 1 || *i2 > *idim || *i1 >= *i2 ||
@@ -319,18 +328,18 @@ void pgvect_(const float a[], const float b[], const int *idim,
             float bv = b[(j - 1) * *idim + (i - 1)];
             if (!(av == *blank && bv == *blank)) {
                 if (*nc < 0) {
-                    x2 = xf(i, j);
-                    y2 = yf(i, j);
+                    x2 = pgv_xf(tr, i, j);
+                    y2 = pgv_yf(tr, i, j);
                     x1 = x2 - av * cc;
                     y1 = y2 - bv * cc;
                 } else if (*nc == 0) {
-                    x2 = xf(i, j) + 0.5f * av * cc;
-                    y2 = yf(i, j) + 0.5f * bv * cc;
+                    x2 = pgv_xf(tr, i, j) + 0.5f * av * cc;
+                    y2 = pgv_yf(tr, i, j) + 0.5f * bv * cc;
                     x1 = x2 - av * cc;
                     y1 = y2 - bv * cc;
                 } else {
-                    x1 = xf(i, j);
-                    y1 = yf(i, j);
+                    x1 = pgv_xf(tr, i, j);
+                    y1 = pgv_yf(tr, i, j);
                     x2 = x1 + av * cc;
                     y2 = y1 + bv * cc;
                 }

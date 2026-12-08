@@ -43,3 +43,6 @@ target_include_directories(test_native PRIVATE
 target_link_libraries(test_native PRIVATE ${PGPLOT_LINK_TARGET} m)
 add_test(NAME native COMMAND test_native)
 set_tests_properties(native PROPERTIES ENVIRONMENT "PGPLOT_DIR=;PGPLOT_FONT=")
+
+# Keep the test sources warning-clean like the library.
+add_compile_options(-Wall -W)

@@ -24,3 +24,6 @@ endif()
 
 # --- LaTeX demo (optional target; needs pdflatex) ---
 add_subdirectory(latex)
+
+# Keep the example sources warning-clean like the library.
+add_compile_options(-Wall -W)

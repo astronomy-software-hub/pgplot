@@ -482,7 +482,6 @@ void pdfdriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
             return;
         }
         if (n == -1) {                  /* terminate: emit inline image */
-            int i;
             float a, b, c, d, tx, ty, det;
             float n00, n01, n10, n11;
             float ca, cb, cc, cd, ce, cf;

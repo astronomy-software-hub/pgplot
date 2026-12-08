@@ -78,11 +78,11 @@ extern void pgline_(const int *, const float *, const float *);
 extern void pgmove_(const float *, const float *);
 extern void pgmtxt_(const char *, const float *, const float *,
                     const float *, const char *, int, int);
-extern void pgncur_(int *, const float *, const float *,
-                    int *, int *);
+extern int pgncur_(const int *, const float *, const float *,
+                   int *, int *);
 extern void pgnumb_(const int *, const int *, const int *, char *,
                     int *, int);
-extern void pgolin_(int *, const float *, const float *, int *, int *);
+extern int pgolin_(const int *, const float *, const float *, int *, int *);
 extern int pgopen_(const char *, int);
 extern void pgpage_(void);
 extern void pgpanl_(const int *, const int *);

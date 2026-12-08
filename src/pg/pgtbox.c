@@ -477,7 +477,6 @@ static void pgtbx7_(const char *suptyp, char signf, char asign,
     int flen, fst, fmax, trlen[3], suppnt, tmpnt, tlen2, ir1, ir2, ip;
     char field[30 + 1], tmp[100 + 1];
     char bsl = '\\';
-    const char frmat2[3][3] = { "I1", "I2", "I3" };
     char super[4][3][12];
     int i, j;
 

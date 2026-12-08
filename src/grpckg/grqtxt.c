@@ -16,6 +16,10 @@ void grqtxt_(const float *orient, const float *x0, const float *y0,
     float angle, factor, fntbas, fntfac, cosa, sina, dx, dy, xorg, yorg;
     float ratio, rlx, rly;
     float xg, yg, xgmin, xgmax, ygmin, ygmax;
+    (void)dy;
+    (void)yg;
+    (void)dy;
+    (void)yg;
     float last_adv = 0.0f;
     int i, ifntlv, nlist, lx, ly, k, lxlast, lylast;
     int unused, plot;
@@ -115,7 +119,6 @@ void grqtxt_(const float *orient, const float *x0, const float *y0,
         if (!last_native) {
             grsyxd_(&list[i - 1], xygrid, &unused);
             {
-                int visble = 0;
                 dx = (float)(xygrid[4] - xygrid[3]);
                 k = 4;
                 lxlast = -64;
