@@ -9,7 +9,15 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 
 不再需要 Fortran 编译器或 libgfortran 运行时。CMake 管理构建，Linux / macOS 原生支持。
 
-## 状态
+## 亮点
+
+- **所有栅格输出现代化**（PNG / PPM / SDL / XWINDOW）：解析覆盖率抗锯齿线条、精确多边形填充、亚像素定位 + Lanczos 缩放的文字——出图质量对标 matplotlib
+- **多语言 UTF-8 文字**：中文、日文、韩文、俄文、希腊文……同图混排，缺字时 fontconfig 自动发现后备字体
+- **灵活的字体定制**：字体家族、四种样式分别指定、单文件覆盖——各一个环境变量
+- **矢量输出**：PDF、PostScript，以及可被 LaTeX 直接排版的 /LATEX 驱动（原生字体、`\rotatebox` 标签）
+- **API 兼容**：110 个 `cpg*` 函数 + gfortran ABI，现有 C / Fortran 程序重新链接即可
+- **修复原版缺陷**，同时保持行为兼容（每个修复都有提交与文档说明）
+
 
 核心重写已完成并通过验证：
 
@@ -227,6 +235,54 @@ DejaVu Sans 中探测已安装者），可用 `PGPLOT_FONT_FAMILY="Noto Serif"` 
 避免与字体 1/2 看起来完全相同；驱动无法原生绘制的字符（希腊字母、标记符号、
 PGPLOT 转义标记等）逐字回退到 Hershey 笔画。
 
+### 选择字体家族
+
+默认家族运行时自动探测（Inter → Noto Sans → DejaVu Sans，取第一个已安装
+者）。要使用 fontconfig 已知的任意家族：
+
+```sh
+PGPLOT_FONT_FAMILY="Noto Serif"  ./example_formulas /png
+PGPLOT_FONT_FAMILY="Liberation Sans" ./example_formulas /xwindow
+```
+
+![同一张图的三种家族](docs/images/font_families.png)
+
+### 自定义字体文件（按样式）
+
+完全控制——例如正文用企业字体、标题用配套粗体——把每个 `pgscf` 样式指到
+各自的文件。它们优先于家族解析：
+
+```sh
+PGPLOT_FONT_REGULAR=/path/MyFont-Regular.otf         # pgscf 1
+PGPLOT_FONT_BOLD=/path/MyFont-Bold.otf               # pgscf 2
+PGPLOT_FONT_ITALIC=/path/MyFont-Italic.otf           # pgscf 3
+PGPLOT_FONT_BOLD_ITALIC=/path/MyFont-BoldItalic.otf  # pgscf 4
+./example_formulas /pdf
+```
+
+四个样式共用一个文件也可以：
+
+```sh
+PGPLOT_PNG_TTF=/path/OneFont.ttf ./example_line_plot /png
+```
+
+优先级（从高到低）：逐样式文件 → `PGPLOT_PNG_TTF` → `PGPLOT_FONT_FAMILY`
+→ 自动探测默认 → 内置后备路径。（历史备注：`PGPLOT_FONT` 与此无关——它
+选择字符回退笔画所用的 Hershey 笔画字库。）
+
+### 多语言文本（UTF-8）
+
+原生文字路径接受完整 UTF-8：配置家族覆盖到的码点经 FreeType 渲染；家族
+缺少的文字（CJK、纯拉丁字体里的西里尔文……）会通过 fontconfig 字符集匹
+配（`fc-match ':charset=4E2D'`）按需发现后备字体，因此中文、日文、韩文
+能与拉丁、希腊、西里尔文同图渲染，无需任何配置。任何地方都缺字的字符逐
+字回退到 Hershey 笔画。对齐与居中使用真实字形宽度。（复杂文字整形——阿
+拉伯语连字、RTL——尚未实现。）
+
+`example_multilang` 在一张图上渲染九种语言的标签：
+
+![多语言标签](docs/images/multilang.png)
+
 ## 目录结构
 
 ```
@@ -255,3 +311,4 @@ tests/             # 单元测试 + 新库/原版双库对照测试
 ## 许可证
 
 沿用 PGPLOT 原许可条款：免费用于非商业用途，保留 Tim Pearson 及贡献者版权声明。
+
