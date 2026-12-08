@@ -5,7 +5,11 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 void grtter_(const char *string, int *same, int string_len)
 {

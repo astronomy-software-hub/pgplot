@@ -125,8 +125,18 @@ typedef struct pg_pg_state {
     char  pgclab[32 + 1];
 } pg_pg_state;
 
-extern pg_gr_state pg_gr;
-extern pg_pg_state pg_pg;
+/* Global state lives in the shared library.  On Windows the import
+ * library provides only the __imp_ form of a DATA export, so
+ * consumers built against the DLL declare it dllimport; the library
+ * itself (and static-library consumers) keep the plain extern. */
+#if defined(_WIN32) && defined(PGPLOT_DLL_IMPORTS)
+#define PGPLOT_DATA_IMPORT __declspec(dllimport)
+#else
+#define PGPLOT_DATA_IMPORT
+#endif
+
+extern PGPLOT_DATA_IMPORT pg_gr_state pg_gr;
+extern PGPLOT_DATA_IMPORT pg_pg_state pg_pg;
 
 /* Scalar accessors (direct members, uppercase like the originals). */
 #define GRCIDE  (pg_gr.grcide)

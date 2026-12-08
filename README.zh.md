@@ -67,8 +67,8 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 | 构建系统 | imake/autotools + Fortran 编译器 | CMake，任意 C11 编译器 |
 | 运行时依赖 | 始终加载 libgfortran | 仅 libc + libm；libpng / SDL2 / X11 / FreeType 全部可选 |
 | `/PDF` 输出 | 无（仅 PostScript） | 原生矢量 PDF 1.4，多页，文字可选可复制（`PGPLOT_NATIVE_TEXT`）|
-| 交互窗口 | 仅 X11（需 X server + pgxwin_server 守护进程）| `/SDL`：一份 SDL2 代码，Linux 与 **macOS** 原生（无需 XQuartz）；`/XWINDOW` 单进程、无守护进程 |
-| 轮廓文字 | 无 | PNG/SDL/XW 支持 FreeType；PDF/PS 使用标准 14 字体 |
+| 交互窗口 | 仅 X11（需 X server + pgxwin_server 守护进程）| `/SDL`：一份 SDL2 代码，Linux 与 **macOS** 原生（无需 XQuartz）；`/XWINDOW` 单进程、无守护进程；`/WG` Windows 原生 Win32 GDI（无需额外库） |
+| 轮廓文字 | 无 | PNG/SDL/XW/WG 支持 FreeType；PDF/PS 使用标准 14 字体 |
 | 'P' 设备上超过 1024 像素宽的图像 | 列被静默丢弃 | 行分段发送，像素不丢（见上方图集）|
 | 文字 | 仅 Hershey 笔画字体 | Hershey（默认，逐字节兼容）+ 可选原生轮廓文字 |
 | 测试 | — | CTest 套件，含与原版库双链接对照的验收门 |
@@ -115,6 +115,7 @@ CMake 选项（探测失败会自动关闭）：
 | `PGPLOT_BUILD_SHARED` / `PGPLOT_BUILD_STATIC` | ON | 动态/静态库 |
 | `PGPLOT_FORTRAN_ABI` | ON | 导出 `pg*_`/`gr*_` Fortran ABI 符号 |
 | `PGPLOT_WITH_SDL` | ON | `/SDL` 交互窗口驱动（Linux+macOS，需 SDL2）|
+| `PGPLOT_WITH_WG` | ON（Windows）| `/WG` 交互窗口驱动（Windows，纯 Win32 GDI——零依赖）|
 | `PGPLOT_WITH_PNG` | ON | `/PNG`、`/TPNG` 驱动（需 libpng）|
 | `PGPLOT_WITH_X11` | ON | X11 驱动 `/XWINDOW`、`/XSERVE`（需 libX11）|
 
@@ -182,6 +183,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/CGM` `/CGMD` | CGM | 计算机图形元文件（索引/直接颜色），默认 `pgplot.cgm` |
 | `/XWINDOW` `/XSERVE` | X11 窗口 | Xlib，设备名与原版兼容；单进程实现（无 pgxwin_server）；需 X11。`/XSERVE` 为同一窗口的别名 |
 | `/SDL` | 交互窗口 | SDL2，Linux/macOS 同一份代码（macOS 无需 XQuartz）|
+| `/WG` | 交互窗口 | Windows GDI（user32/gdi32 随系统自带）：与 `/XWINDOW` 同一套光栅引擎和光标协议；`PGPLOT_WG_WIDTH/HEIGHT` 设窗口尺寸，`PGPLOT_WG_HOLD=0` 跳过关窗前的等待 |
 
 环境变量与原版一致（`PGPLOT_DEV`、`PGPLOT_FONT`、`PGPLOT_DIR`、`PGPLOT_RGB`、`PGPLOT_PS_WIDTH/HEIGHT`、`PGPLOT_PNG_WIDTH/HEIGHT` 等）；PDF 驱动新增 `PGPLOT_PDF_WIDTH/HEIGHT`；`PGOPEN('?')` 交互选择设备。`/PNG` 驱动默认输出现代化：1700×1360 @ 170 dpi（即原版 10×8 英寸版面、两倍像素；可用 `PGPLOT_PNG_WIDTH/HEIGHT` 覆盖，dpi 随宽度等比缩放，物理宽度恒为 10 英寸），并默认抗锯齿（`PGPLOT_PNG_AA` 默认 1，`0` 关闭并保持原调色板格式；输出 RGB，`/TPNG` 为 RGBA）。
 

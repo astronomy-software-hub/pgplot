@@ -1,7 +1,7 @@
 name: release
 
 # Push a version tag (v1.0.0) to build and publish a GitHub Release
-# with deb / rpm / txz / dmg packages.
+# with deb / rpm / txz / dmg / zip packages.
 
 on:
   push:
@@ -73,8 +73,42 @@ jobs:
             build/*.tar.xz
           if-no-files-found: error
 
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        # git-bash keeps the same recipe syntax as the Unix jobs
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # No dependencies to install: the /WG window driver (Win32 GDI)
+      # needs only the OS headers; PNG/SDL/X11 are probed and auto-
+      # disabled, the remaining drivers are self-contained.
+      - name: Tag matches VERSION
+        run: test "v$(tr -d '[:space:]' < VERSION)" = "${GITHUB_REF_NAME}"
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build
+          cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package (ZIP)
+        run: |
+          cd build
+          cpack -G ZIP
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/*.zip
+          if-no-files-found: error
+
   publish:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -93,4 +127,5 @@ jobs:
             - Debian/Ubuntu: `sudo apt install ./libpgplot0_*.deb ./libpgplot-dev_*.deb`
             - Fedora/openSUSE: `sudo rpm -ivh pgplot-*.x86_64.rpm`
             - macOS: open the .dmg
+            - Windows: unzip pgplot-*-win64.zip and add `pgplot-*-win64\bin` to PATH; link against `lib\pgplot.lib` (DLL import) or `lib\pgplot_static.lib`
             - Anywhere: the .tar.xz archive (set LD_LIBRARY_PATH/PKG_CONFIG_PATH or install to /usr)

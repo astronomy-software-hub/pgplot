@@ -32,6 +32,13 @@ option(PGPLOT_BUILD_EXAMPLES "Build example programs" ON)
 set(PGPLOT_WITH_X11_VALUE 0)
 set(PGPLOT_WITH_SDL_VALUE 0)
 set(PGPLOT_WITH_PNG_VALUE 0)
+# The /WG window driver needs nothing beyond the Win32 API headers
+# every Windows compiler ships, so it is always available there.
+set(PGPLOT_WITH_WG_VALUE 0)
+if(WIN32)
+  set(PGPLOT_WITH_WG_VALUE 1)
+  message(STATUS "Win32 GDI available: /WG window driver enabled")
+endif()
 if(PGPLOT_WITH_X11)
   find_package(X11 QUIET)
   if(X11_FOUND)
@@ -75,6 +82,7 @@ set(PGPLOT_DATA_DIR "${CMAKE_INSTALL_FULL_LIBEXECDIR}/pgplot/")
 set(PGPLOT_WITH_X11 ${PGPLOT_WITH_X11_VALUE})
 set(PGPLOT_WITH_SDL ${PGPLOT_WITH_SDL_VALUE})
 set(PGPLOT_WITH_PNG ${PGPLOT_WITH_PNG_VALUE})
+set(PGPLOT_WITH_WG ${PGPLOT_WITH_WG_VALUE})
 configure_file(cmake/pgplot_config.h.in
   "${PROJECT_BINARY_DIR}/include/pgplot/pgplot_config.h" @ONLY)
 
@@ -83,7 +91,9 @@ add_subdirectory(src)
 # libcpgplot compatibility: the cpg* wrappers are compiled directly
 # into libpgplot. A libcpgplot.so symlink keeps existing -lcpgplot
 # build scripts working (two-library layout preserved at link time).
-if(PGPLOT_BUILD_SHARED)
+# Symlinks need Unix semantics; on Windows the import library already
+# links as -lpgplot and the cpg* entry points live in pgplot.lib.
+if(PGPLOT_BUILD_SHARED AND UNIX)
   install(CODE "
     set(LIBDIR \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}\")
     execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
@@ -172,9 +182,16 @@ set(CPACK_RPM_DEV_PACKAGE_REQUIRES "pgplot = ${PROJECT_VERSION}")
 if(APPLE)
   list(APPEND CPACK_GENERATOR "DragNDrop")
 endif()
+if(WIN32)
+  # Zero-dependency default; generate MSI/NSIS installers explicitly
+  # with `cpack -G WIX` / `cpack -G NSIS` when those toolchains exist.
+  # Without a prefix the archive unpacks bin/, lib/, include/ directly.
+  set(CPACK_PACKAGING_INSTALL_PREFIX "")
+  list(APPEND CPACK_GENERATOR "ZIP")
+endif()
 
 include(CPack)
 
 message(STATUS "PGPLOT ${PROJECT_VERSION}")
 message(STATUS "  data dir: ${PGPLOT_DATA_DIR}")
-message(STATUS "  X11: ${PGPLOT_WITH_X11}  SDL2: ${PGPLOT_WITH_SDL}  PNG: ${PGPLOT_WITH_PNG}")
+message(STATUS "  X11: ${PGPLOT_WITH_X11}  SDL2: ${PGPLOT_WITH_SDL}  PNG: ${PGPLOT_WITH_PNG}  WG: ${PGPLOT_WITH_WG}")

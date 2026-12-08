@@ -2,11 +2,22 @@
 #include "pgprot.h"
 
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <unistd.h>
+#endif
 
 void gruser_(char *string, int *length, int maxlen)
 {
+#ifdef _WIN32
+    char buf[256];
+    DWORD sz = (DWORD)sizeof(buf);
+    /* getlogin() equivalent: the OS account name (system32/kernel32). */
+    const char *user = GetUserNameA(buf, &sz) ? buf : "";
+#else
     const char *user = getlogin();
+#endif
     int i;
 
     if (!user)

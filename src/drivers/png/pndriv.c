@@ -39,6 +39,13 @@
 /* popen/pclose are POSIX, hidden by glibc under strict -std=c11. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "pgplot/pgplot_config.h"
+
+/* The whole driver needs libpng.  When the configure probe did not
+ * find it, the file compiles to an empty translation unit and
+ * registry.c drops the /PNG and /TPNG entries. */
+#if PGPLOT_WITH_PNG
+
 #include "pgprot.h"
 #include "pgstr.h"
 #include "pgplot/driver.h"
@@ -695,3 +702,5 @@ void pndriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         *nbuf = -1;
     }
 }
+
+#endif /* PGPLOT_WITH_PNG */

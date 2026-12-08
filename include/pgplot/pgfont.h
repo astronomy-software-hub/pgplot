@@ -25,7 +25,18 @@ typedef struct pg_font_state {
     int16_t buffer[PG_FONT_MAXBUF];
 } pg_font_state;
 
-extern pg_font_state pg_font_;
+/* Hershey font state.  See PGPLOT_DATA_IMPORT in pgstate.h: on
+ * Windows, consumers of the shared library need dllimport for DATA
+ * exports. */
+#ifndef PGPLOT_DATA_IMPORT
+#if defined(_WIN32) && defined(PGPLOT_DLL_IMPORTS)
+#define PGPLOT_DATA_IMPORT __declspec(dllimport)
+#else
+#define PGPLOT_DATA_IMPORT
+#endif
+#endif
+
+extern PGPLOT_DATA_IMPORT pg_font_state pg_font_;
 
 /* GRSY00 (grsy00.f): initialize the font tables. Loads the compiled-in
  * font data; if PGPLOT_FONT or PGPLOT_DIR is set, the file located by

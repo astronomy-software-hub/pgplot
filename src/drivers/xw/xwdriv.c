@@ -16,19 +16,24 @@
  * 10 inches; PGPLOT_XW_WIDTH/HEIGHT override).  PGPLOT_XW_HOLD=0
  * skips the linger-on-close wait (default: wait for the user).
  */
+#include "pgplot/pgplot_config.h"
+
+#if PGPLOT_WITH_X11
+
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <strings.h>
+
+#endif
 
 #define _POSIX_C_SOURCE 200809L
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <math.h>
 
-#include "pgplot/pgplot_config.h"
 #include "pgprot.h"
 #include "pgstr.h"
 #include "raster_aa.h"

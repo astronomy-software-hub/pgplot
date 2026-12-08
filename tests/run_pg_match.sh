@@ -10,6 +10,15 @@ CC="${CC:-cc}"
 REF_LIB="${PGPLOT_REF_LIB:-/tmp/pgplot-ref/build/.libs/libpgplot.so}"
 SRC="$(cd "$(dirname "$0")" && pwd)/test_pg.c"
 
+# The gate diffs against the ORIGINAL Fortran library; without it
+# (e.g. a Windows build, or a checkout without the reference build)
+# there is nothing to compare and the test skips cleanly.
+if [ ! -f "$REF_LIB" ]; then
+    echo "SKIP pgmatch: original Fortran libpgplot not found ($REF_LIB;"
+    echo "set PGPLOT_REF_LIB to enable the acceptance gate)"
+    exit 0
+fi
+
 mkdir -p "$BIN_DIR"
 
 # 1) new library binary is built by CMake (target test_pg).

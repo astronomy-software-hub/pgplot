@@ -162,6 +162,7 @@ set(PGPLOT_CORE_SOURCES
   drivers/gif/gidriv.c
   drivers/latex/lxdriv.c
   drivers/cgm/cgdriv.c
+  drivers/win/wgdriv.c
   drivers/registry.c
 )
 
@@ -173,7 +174,10 @@ target_include_directories(pgplot_core
          "${PROJECT_BINARY_DIR}/include"
   PRIVATE "${PROJECT_SOURCE_DIR}/src"
           "${PROJECT_SOURCE_DIR}/include/pgplot")
-target_link_libraries(pgplot_core PUBLIC m)
+# libm is separate on Unix; the CRT supplies the math functions on
+# Windows (MSVC and MinGW both).
+target_link_libraries(pgplot_core PUBLIC
+  $<$<NOT:$<PLATFORM_ID:Windows>>:m>)
 if(PNG_FOUND)
   target_include_directories(pgplot_core PUBLIC ${PNG_INCLUDE_DIRS})
 endif()
@@ -218,7 +222,9 @@ endif()
 if(FREETYPE_FOUND)
   list(APPEND PGPLOT_LINK_LIBS ${FREETYPE_LIBRARIES})
 endif()
-target_compile_options(pgplot_core PRIVATE -Wall -W -Wno-unused-parameter)
+if(NOT MSVC)
+  target_compile_options(pgplot_core PRIVATE -Wall -W -Wno-unused-parameter)
+endif()
 
 set(PGPLOT_CORE_OBJECTS "$<TARGET_OBJECTS:pgplot_core>")
 
@@ -227,16 +233,37 @@ if(PGPLOT_BUILD_SHARED)
   set_target_properties(pgplot PROPERTIES
     OUTPUT_NAME pgplot
     VERSION ${PROJECT_VERSION}
-    SOVERSION ${PGPLOT_SOVERSION})
+    SOVERSION ${PGPLOT_SOVERSION}
+    # The API-compatibility surface (cpg* + pg*/gr* Fortran ABI) is
+    # plain C; on Windows export it all without dllexport annotations
+    # so the import library is generated at all.
+    WINDOWS_EXPORT_ALL_SYMBOLS ON)
+  # Consumers of the shared library declare the exported DATA symbols
+  # dllimport (PGPLOT_DATA_IMPORT in pgstate.h/pgfont.h): the import
+  # library offers only the __imp_ form for DATA exports.  Only affects
+  # Windows; the header guards on _WIN32 too.
+  target_compile_definitions(pgplot INTERFACE PGPLOT_DLL_IMPORTS)
   target_link_libraries(pgplot PRIVATE ${PGPLOT_LINK_LIBS})
-  install(TARGETS pgplot LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-          COMPONENT runtime)
+  # Unix: libpgplot.so.N is a LIBRARY artifact.  Windows: the DLL is a
+  # RUNTIME artifact (goes to bindir, where executables find it) and
+  # the import library pgplot.lib is an ARCHIVE artifact (dev).
+  install(TARGETS pgplot
+          LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT runtime
+          RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT runtime
+          ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT dev)
 endif()
 
 if(PGPLOT_BUILD_STATIC)
   add_library(pgplot_static STATIC ${PGPLOT_CORE_OBJECTS})
+  if(WIN32)
+    # The DLL's import library occupies the pgplot.lib name; keep the
+    # static archive distinct (Unix keeps the libpgplot.so/.a split).
+    set(PGPLOT_STATIC_NAME pgplot_static)
+  else()
+    set(PGPLOT_STATIC_NAME pgplot)
+  endif()
   set_target_properties(pgplot_static PROPERTIES
-    OUTPUT_NAME pgplot
+    OUTPUT_NAME "${PGPLOT_STATIC_NAME}"
     CLEAN_DIRECT_OUTPUT 1)
   target_link_libraries(pgplot_static PRIVATE ${PGPLOT_LINK_LIBS})
   install(TARGETS pgplot_static ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"

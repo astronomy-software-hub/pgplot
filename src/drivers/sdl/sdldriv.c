@@ -7,6 +7,13 @@
  * Device type: /SDL (single variant, no MODE parameter)
  * Capabilities: ICTATRQNYNS
  */
+#include "pgplot/pgplot_config.h"
+
+/* The whole driver needs SDL2.  When the configure probe did not find
+ * it, the file compiles to an empty translation unit and registry.c
+ * drops the /SDL entry. */
+#if PGPLOT_WITH_SDL
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1184,3 +1191,5 @@ void sdldriv_(const int *ifunc, float *rbuf, int *nbuf, char *chr,
         return;
     }
 }
+
+#endif /* PGPLOT_WITH_SDL */

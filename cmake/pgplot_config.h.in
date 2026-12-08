@@ -12,5 +12,8 @@
 #define PGPLOT_WITH_X11  @PGPLOT_WITH_X11@
 #define PGPLOT_WITH_SDL  @PGPLOT_WITH_SDL@
 #define PGPLOT_WITH_PNG  @PGPLOT_WITH_PNG@
+/* Native Win32 GDI window driver (/WG): enabled automatically on
+ * Windows builds, where the OS headers ship with the compiler. */
+#define PGPLOT_WITH_WG   @PGPLOT_WITH_WG@
 
 #endif /* PGPLOT_CONFIG_H */

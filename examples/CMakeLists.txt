@@ -5,7 +5,15 @@ set(PGPLOT_EXAMPLE_INCLUDES "${PROJECT_SOURCE_DIR}/include/pgplot")
 foreach(ex line_plot contour image histogram formulas multilang fonts showcase window input)
   add_executable(example_${ex} c/${ex}.c)
   target_include_directories(example_${ex} PRIVATE ${PGPLOT_EXAMPLE_INCLUDES})
-  target_link_libraries(example_${ex} PRIVATE ${PGPLOT_LINK_TARGET} m)
+  target_link_libraries(example_${ex} PRIVATE ${PGPLOT_LINK_TARGET}
+    $<$<NOT:$<PLATFORM_ID:Windows>>:m>)
+  if(WIN32)
+    # Keep a copy of the DLL beside each example so they run in place
+    # from the build tree (Unix resolves the build-tree rpath instead).
+    add_custom_command(TARGET example_${ex} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              $<TARGET_FILE:pgplot> $<TARGET_FILE_DIR:example_${ex}>)
+  endif()
 endforeach()
 
 # --- Fortran examples (pg* Fortran ABI, built when gfortran exists) ---
@@ -26,4 +34,6 @@ endif()
 add_subdirectory(latex)
 
 # Keep the example sources warning-clean like the library.
-add_compile_options(-Wall -W)
+if(NOT MSVC)
+  add_compile_options(-Wall -W)
+endif()

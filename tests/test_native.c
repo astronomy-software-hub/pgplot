@@ -13,6 +13,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+/* setenv/unsetenv are POSIX; the CRT equivalents live in stdlib.h.
+ * Setting a variable to an empty value removes it, which covers the
+ * overwrite=1 and removal uses below. */
+#define setenv(name, value, overwrite) _putenv_s((name), (value))
+#define unsetenv(name) _putenv_s((name), "")
+#endif
+
 #include <cpgplot.h>
 
 static int file_has(const char *path, const char *needle)

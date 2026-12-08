@@ -6,7 +6,16 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#include <io.h>
+#ifndef F_OK
+#define F_OK 0
+#endif
+#define GR_ACCESS _access
+#else
 #include <unistd.h>
+#define GR_ACCESS access
+#endif
 
 #include "pgplot/pgplot_config.h"
 
@@ -116,7 +125,7 @@ void grgfil_(const char *type, char *name, int type_len, int name_len)
                 grwarn_(msg, ml);
             }
             ff[l] = '\0';
-            if (access(ff, F_OK) == 0) {
+            if (GR_ACCESS(ff, F_OK) == 0) {
                 pgstr_assign(name, name_len, ff, l);
                 return;
             } else if (debug) {

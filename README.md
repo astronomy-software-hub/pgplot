@@ -74,8 +74,8 @@ with stroke fonts:
 | Build system | imake/autotools + Fortran compiler | CMake, any C11 compiler |
 | Runtime dependencies | libgfortran always loaded | libc + libm; libpng / SDL2 / X11 / FreeType all optional |
 | `/PDF` output | none (PostScript only) | native vector PDF 1.4, multi-page, selectable text (with `PGPLOT_NATIVE_TEXT`) |
-| Interactive windows | X11 only (needs X server, pgxwin_server helper) | `/SDL`: one SDL2 code path native on Linux **and macOS** (no XQuartz); `/XWINDOW` single-process, no helper daemon |
-| Outline text | none | FreeType on PNG/SDL/XW; PDF/PS use the standard base-14 fonts |
+| Interactive windows | X11 only (needs X server, pgxwin_server helper) | `/SDL`: one SDL2 code path native on Linux **and macOS** (no XQuartz); `/XWINDOW` single-process, no helper daemon; `/WG` native Win32 GDI on Windows (no extra libraries) |
+| Outline text | none | FreeType on PNG/SDL/XW/WG; PDF/PS use the standard base-14 fonts |
 | Images wider than 1024 px on 'P' devices | columns silently dropped | rows are chunked, nothing is lost (see gallery above) |
 | Text | Hershey stroke fonts only | Hershey (default, byte-compatible) + optional native outline text |
 | Testing | — | CTest suite incl. a dual-library acceptance gate diffed against the original |
@@ -123,6 +123,7 @@ CMake options (auto-disabled when a dependency is not found):
 | `PGPLOT_BUILD_SHARED` / `PGPLOT_BUILD_STATIC` | ON | shared / static library |
 | `PGPLOT_FORTRAN_ABI` | ON | export `pg*_`/`gr*_` Fortran ABI symbols |
 | `PGPLOT_WITH_SDL` | ON | `/SDL` interactive window driver (Linux+macOS, needs SDL2) |
+| `PGPLOT_WITH_WG` | ON (Windows) | `/WG` interactive window driver (Windows, pure Win32 GDI -- no dependencies) |
 | `PGPLOT_WITH_PNG` | ON | `/PNG`, `/TPNG` drivers (needs libpng) |
 | `PGPLOT_WITH_X11` | ON | X11 drivers `/XWINDOW`, `/XSERVE` (needs libX11) |
 
@@ -190,6 +191,7 @@ gfortran demo.f -o demo -L<prefix>/lib -lpgplot -lm
 | `/CGM` `/CGMD` | CGM | Computer Graphics Metafile (indexed / direct colour), default `pgplot.cgm` |
 | `/XWINDOW` `/XSERVE` | X11 window | Xlib, compatible device names with the original; single-process (no pgxwin_server); needs X11. /XSERVE is an alias for the same window |
 | `/SDL` | interactive window | SDL2, one code path for Linux/macOS (no XQuartz needed on macOS) |
+| `/WG` | interactive window | Windows GDI (user32/gdi32 ship with the OS): same raster engine and cursor protocol as `/XWINDOW`; `PGPLOT_WG_WIDTH/HEIGHT` set the window size, `PGPLOT_WG_HOLD=0` skips the linger-on-close wait |
 
 Environment variables match the original (`PGPLOT_DEV`, `PGPLOT_FONT`, `PGPLOT_DIR`, `PGPLOT_RGB`, `PGPLOT_PS_WIDTH/HEIGHT`, `PGPLOT_PNG_WIDTH/HEIGHT`, ...); the PDF driver adds `PGPLOT_PDF_WIDTH/HEIGHT`. `PGOPEN('?')` prompts for a device. The `/PNG` driver renders modern output by default: 1700x1360 at 170 dpi (the original 10x8 in layout with twice the pixels; `PGPLOT_PNG_WIDTH/HEIGHT` override, and the dpi follows the width so the physical width stays 10 in) with anti-aliased rendering (`PGPLOT_PNG_AA`, default 1, `0` disables and keeps the original indexed-palette format; output is RGB, or RGBA for `/TPNG`).
 

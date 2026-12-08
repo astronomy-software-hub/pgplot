@@ -22,7 +22,9 @@ extern const int     pg_font_buffer_used;
 extern const int     pg_font_nc1;
 extern const int     pg_font_nc2;
 
-pg_font_state pg_font_;
+/* Explicit zero initializer: a bare tentative definition is dropped
+ * (emitted as an undefined reference) by recent MSVC C compilers. */
+pg_font_state pg_font_ = { 0 };
 static int pg_font_loaded_;
 
 int pg_font_ready(void)
