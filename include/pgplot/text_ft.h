@@ -17,16 +17,18 @@ int pgt_ft_ready(void);
 
 /* Draw one glyph with the context's current color at the baseline
  * origin (x, y) in device coordinates, rotated by orient degrees.
- * cap_height_px is the requested cap height (from grtext).  Returns
+ * cap_height_px is the requested cap height (from grtext); cp is the
+ * Unicode codepoint -- when the family face lacks the glyph,
+ * fontconfig discovers a fallback face by charset.  Returns
  * the advance in pixels, or 0.0 on any failure (caller falls back to
  * Hershey strokes for that glyph). */
-float pgt_ft_draw_glyph(pnr_ctx *c, int font, int code,
+float pgt_ft_draw_glyph(pnr_ctx *c, int font, unsigned long cp,
                         float x, float y, float orient_deg,
                         float cap_height_px);
 
 /* Metrics for the same glyph: advance, ascender, descender (px).
  * Returns 1 on success. */
-int pgt_ft_glyph_metrics(int font, int code, float cap_height_px,
+int pgt_ft_glyph_metrics(int font, unsigned long cp, float cap_height_px,
                          float *adv, float *asc, float *desc);
 
 #endif /* PGPLOT_TEXT_FT_H */
