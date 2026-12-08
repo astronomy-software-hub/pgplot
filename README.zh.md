@@ -18,6 +18,7 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 - **API 兼容**：110 个 `cpg*` 函数 + gfortran ABI，现有 C / Fortran 程序重新链接即可
 - **修复原版缺陷**，同时保持行为兼容（每个修复都有提交与文档说明）
 
+## 状态
 
 核心重写已完成并通过验证：
 
@@ -26,7 +27,7 @@ PGPLOT 图形子程序库的 **纯 C11 重写**，API 与原版 [PGPLOT 5.2.2](h
 | 原版 17 个 Fortran demo（pgdemo1~17）链接新库运行 | 全部通过 |
 | 驱动调用逐操作码计数对比（`PGPLOT_DEBUG`） | 17/17 与原版一致 |
 | PostScript / PNG 输出 golden 文件对比 | 逐字节一致（归一化日期行后） |
-| 单元测试（字符串语义 / 字体数据 / 双库对照 / 原生文字） | CTest 4/4 |
+| 单元测试（字符串语义 / 字体数据 / 双库对照 / 原生文字） | CTest 5/6（第六个 pgmatch 需可选的参考 Fortran 库） |
 
 详见 [docs/DESIGN.md](docs/DESIGN.md)（架构与技术方案）与 [docs/devlog.md](docs/devlog.md)（开发日志）。
 
