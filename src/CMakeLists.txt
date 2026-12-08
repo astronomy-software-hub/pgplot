@@ -19,6 +19,10 @@ add_custom_target(pgplot_font_data DEPENDS "${PGPLOT_FONT_DAT}"
 install(FILES "${PGPLOT_FONT_DAT}"
         DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot"
         COMPONENT runtime)
+# Legacy location (pgplot5's PGPLOT_DIR).
+install(FILES "${PGPLOT_FONT_DAT}"
+        DESTINATION "lib/pgplot5"
+        COMPONENT runtime)
 
 set_source_files_properties("${PGPLOT_FONT_GENC}" PROPERTIES GENERATED TRUE)
 
@@ -275,4 +279,9 @@ endif()
 install(FILES "${PROJECT_SOURCE_DIR}/include/pgplot/driver.h"
               "${PROJECT_SOURCE_DIR}/include/pgplot/cpgplot.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/pgplot"
+        COMPONENT dev)
+# Legacy include location used by the distribution's pgplot5 package
+# (programs built with just -I/usr/include and #include <cpgplot.h>).
+install(FILES "${PROJECT_SOURCE_DIR}/include/pgplot/cpgplot.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
         COMPONENT dev)

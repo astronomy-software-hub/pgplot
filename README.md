@@ -215,10 +215,39 @@ static library, pkg-config).  After a normal build:
 
 ```sh
 cd build
-cpack -G DEB        # libpgplot0_1.0.0-1_amd64.deb + libpgplot-dev_1.0.0-1_amd64.deb
+cpack -G DEB        # pgplot-c11_<ver>.deb + pgplot-c11-dev_<ver>.deb
 cpack -G RPM        # pgplot-1.0.0-1.x86_64.rpm + pgplot-devel-... (needs rpmbuild)
 cpack -G TXZ        # portable pgplot-1.0.0-Linux.tar.xz
 ```
+
+### Replacing a system PGPLOT installation
+
+The packages are named `pgplot-c11` / `pgplot-c11-dev` so apt never
+confuses them with the distribution's giza-based `libpgplot0`.  They
+declare the standard drop-in contract:
+
+```
+Provides/Conflicts/Replaces: pgplot5, libpgplot0, libcpgplot0
+```
+
+so packages that depend on the original `pgplot5` are satisfied, and
+the alternatives cannot be co-installed.  Installing also provides
+everything older builds expect:
+
+- `libpgplot.so.5`, `libcpgplot.so.5` symlinks (upstream sonames, for
+  already-linked binaries)
+- `libcpgplot.a` (static link name)
+- `/usr/include/cpgplot.h` and `/usr/include/pgplot/`
+- `/usr/lib/pgplot5/{grfont.dat,rgb.txt}` (legacy `PGPLOT_DIR`)
+- `pkg-config` files `pgplot` and `cpgplot`
+
+```sh
+sudo apt install ./pgplot-c11_*.deb ./pgplot-c11-dev_*.deb
+```
+
+(this removes an existing `pgplot5` package automatically).  Verify
+with `pkg-config --cflags --libs cpgplot` and a normal
+`gcc prog.c -lpgplot -lm`.
 
 On macOS `cpack -G DragNDrop` produces a .dmg.  The runtime package
 carries automatic shared-library dependencies on Debian (dpkg-

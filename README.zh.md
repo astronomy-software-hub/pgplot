@@ -206,10 +206,36 @@ CMake 构建内置 CPack 配置,两个组件:`runtime`(动态库 + 字体/颜色
 
 ```sh
 cd build
-cpack -G DEB        # libpgplot0_1.0.0-1_amd64.deb + libpgplot-dev_1.0.0-1_amd64.deb
+cpack -G DEB        # pgplot-c11_<ver>.deb + pgplot-c11-dev_<ver>.deb
 cpack -G RPM        # pgplot-1.0.0-1.x86_64.rpm + pgplot-devel-...(需要 rpmbuild)
 cpack -G TXZ        # 便携的 pgplot-1.0.0-Linux.tar.xz
 ```
+
+### 替换系统已安装的 PGPLOT
+
+包名是 `pgplot-c11` / `pgplot-c11-dev`,避免与发行版中 giza 提供的
+`libpgplot0` 混淆。包内声明了标准的 drop-in 契约:
+
+```
+Provides/Conflicts/Replaces: pgplot5, libpgplot0, libcpgplot0
+```
+
+依赖原版 `pgplot5` 的包即可被满足,且两种实现不能共存。安装后同时提供
+旧程序需要的一切:
+
+- `libpgplot.so.5`、`libcpgplot.so.5` 符号链接(上游 soname,已链接的
+  二进制可直接运行)
+- `libcpgplot.a`(静态链接名)
+- `/usr/include/cpgplot.h` 与 `/usr/include/pgplot/`
+- `/usr/lib/pgplot5/{grfont.dat,rgb.txt}`(旧 `PGPLOT_DIR`)
+- `pkg-config` 文件 `pgplot` 与 `cpgplot`
+
+```sh
+sudo apt install ./pgplot-c11_*.deb ./pgplot-c11-dev_*.deb
+```
+
+(会自动移除已安装的 `pgplot5`)。用 `pkg-config --cflags --libs cpgplot`
+和普通的 `gcc prog.c -lpgplot -lm` 验证。
 
 macOS 上 `cpack -G DragNDrop` 生成 .dmg。runtime 包在 Debian 上自动计算动
 态库依赖(dpkg-shlibdeps)。包元数据(维护者、描述、release 号)在顶层

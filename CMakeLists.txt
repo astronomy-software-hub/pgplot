@@ -105,6 +105,22 @@ if(PGPLOT_BUILD_SHARED AND UNIX)
   " COMPONENT runtime)
 endif()
 
+
+# Drop-in compatibility with the distribution's pgplot5 package:
+# upstream sonames (.so.5) for already-linked binaries, and the
+# libcpgplot.a static name.
+if(PGPLOT_BUILD_SHARED AND UNIX)
+  install(CODE "
+    set(LIBDIR \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}\")
+    execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
+      libpgplot.so.${PGPLOT_SOVERSION} \"\${LIBDIR}/libpgplot.so.5\")
+    execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
+      libcpgplot.so.${PGPLOT_SOVERSION} \"\${LIBDIR}/libcpgplot.so.5\")
+    execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
+      libpgplot.a \"\${LIBDIR}/libcpgplot.a\")
+  " COMPONENT runtime)
+endif()
+
 # Link target for internal consumers (tests, examples).
 if(PGPLOT_BUILD_SHARED)
   set(PGPLOT_LINK_TARGET pgplot)
@@ -123,6 +139,11 @@ endif()
 # Data files (color-name database; grfont.dat is installed by src/).
 install(FILES "${PROJECT_SOURCE_DIR}/data/rgb.txt"
         DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/pgplot"
+        COMPONENT runtime)
+# Legacy data directory used by the distribution's pgplot5 package
+# (PGPLOT_DIR=/usr/lib/pgplot5).
+install(FILES "${PROJECT_SOURCE_DIR}/data/rgb.txt"
+        DESTINATION "lib/pgplot5"
         COMPONENT runtime)
 
 # pkg-config (FLIBS-free -- one of the wins of the C rewrite).
@@ -164,20 +185,36 @@ set(CPACK_RPM_PACKAGE_RELEASE 1)
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_DEB_COMPONENT_INSTALL ON)
-set(CPACK_DEBIAN_RUNTIME_PACKAGE_NAME "libpgplot0")
+# Unique package names: "libpgplot0"/"libcpgplot0" are provided by the
+# distribution's giza package, so using those names would let apt
+# silently replace this library.  The drop-in contract is expressed
+# with Provides/Conflicts/Replaces instead: dependents of pgplot5,
+# libpgplot0, libcpgplot0 or libpgplot-dev are satisfied, while
+# co-installation with the alternatives is prevented.
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_NAME "pgplot-c11")
 set(CPACK_DEBIAN_RUNTIME_PACKAGE_SECTION "libs")
 set(CPACK_DEBIAN_RUNTIME_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_RUNTIME_PACKAGE_MAINTAINER "zhangyazhou")
-set(CPACK_DEBIAN_DEV_PACKAGE_NAME "libpgplot-dev")
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_PROVIDES "pgplot5, libpgplot0, libcpgplot0")
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_CONFLICTS "pgplot5, libpgplot0, libcpgplot0")
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_REPLACES "pgplot5, libpgplot0, libcpgplot0")
+set(CPACK_DEBIAN_DEV_PACKAGE_NAME "pgplot-c11-dev")
 set(CPACK_DEBIAN_DEV_PACKAGE_SECTION "libdevel")
 set(CPACK_DEBIAN_DEV_PACKAGE_MAINTAINER "zhangyazhou")
-set(CPACK_DEBIAN_DEV_PACKAGE_DEPENDS "libpgplot0 (= ${PROJECT_VERSION})")
+set(CPACK_DEBIAN_DEV_PACKAGE_PROVIDES "libpgplot-dev")
+set(CPACK_DEBIAN_DEV_PACKAGE_CONFLICTS "libpgplot-dev")
+set(CPACK_DEBIAN_DEV_PACKAGE_REPLACES "libpgplot-dev")
+set(CPACK_DEBIAN_DEV_PACKAGE_DEPENDS
+    "pgplot-c11 (= ${PROJECT_VERSION}-${CPACK_DEBIAN_PACKAGE_RELEASE})")
 
 set(CPACK_RPM_COMPONENT_INSTALL ON)
 set(CPACK_RPM_MAIN_COMPONENT runtime)
-set(CPACK_RPM_RUNTIME_PACKAGE_NAME "libpgplot0")
-set(CPACK_RPM_DEV_PACKAGE_NAME "pgplot-devel")
-set(CPACK_RPM_DEV_PACKAGE_REQUIRES "pgplot = ${PROJECT_VERSION}")
+set(CPACK_RPM_RUNTIME_PACKAGE_NAME "pgplot-c11")
+set(CPACK_RPM_RUNTIME_PACKAGE_PROVIDES "pgplot5, libpgplot0, libcpgplot0")
+set(CPACK_RPM_RUNTIME_PACKAGE_CONFLICTS "pgplot5, libpgplot0, libcpgplot0")
+set(CPACK_RPM_RUNTIME_PACKAGE_OBSOLETES "pgplot5, libpgplot0, libcpgplot0")
+set(CPACK_RPM_DEV_PACKAGE_NAME "pgplot-c11-devel")
+set(CPACK_RPM_DEV_PACKAGE_REQUIRES "pgplot-c11 = ${PROJECT_VERSION}")
 
 if(APPLE)
   list(APPEND CPACK_GENERATOR "DragNDrop")
